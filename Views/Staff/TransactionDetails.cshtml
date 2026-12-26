@@ -9,11 +9,18 @@
 
 <div class="container-fluid">
 
-    <div class="mb-3">
+    <div class="d-flex justify-content-between align-items-center mb-3">
         <a asp-action="TransactionHistory" class="btn btn-secondary">
             <i class="fa-solid fa-arrow-left"></i>
             Back
         </a>
+        <button type="button"
+                class="btn btn-primary"
+                data-bs-toggle="modal"
+                data-bs-target="#viewReceiptModal">
+            <i class="fa-solid fa-receipt me-1"></i>
+            View Receipt
+        </button>
     </div>
 
     <div class="card shadow border-0 mb-4">
@@ -323,4 +330,118 @@
         </div>
     }
 
+</div>
+
+<!-- View Receipt Modal Card -->
+<div class="modal fade" id="viewReceiptModal" tabindex="-1" aria-labelledby="viewReceiptModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title fw-bold" id="viewReceiptModalLabel">
+                    <i class="fa-solid fa-receipt me-2"></i>
+                    Transaction Receipt
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                @{
+                    var isReceiptVoided = Model.Reversal != null || string.Equals(Model.ApprovalStatus, "Voided", StringComparison.OrdinalIgnoreCase);
+                }
+                <div class="card border shadow-sm">
+                    <div class="card-body p-4">
+                        <div class="text-center pb-3 mb-3" style="border-bottom: 2px dashed #cbd5e1;">
+                            <h4 class="fw-bold mb-1" style="color: #1E3A5F;">PrinTrack</h4>
+                            <p class="text-muted small mb-0">PrintWeaver Sales Receipt</p>
+                        </div>
+
+                        @if (isReceiptVoided)
+                        {
+                            <div class="alert alert-dark text-center py-1 fw-bold small mb-3">
+                                VOIDED TRANSACTION
+                            </div>
+                        }
+
+                        <div class="small mb-3">
+                            <div class="d-flex justify-content-between py-1">
+                                <span class="text-muted">Receipt No.</span>
+                                <span class="fw-semibold">#@Model.SaleID</span>
+                            </div>
+                            <div class="d-flex justify-content-between py-1">
+                                <span class="text-muted">Date &amp; Time</span>
+                                <span class="fw-semibold">@Model.TransactionDate.ToString("MMM dd, yyyy hh:mm tt")</span>
+                            </div>
+                            <div class="d-flex justify-content-between py-1">
+                                <span class="text-muted">Payment Method</span>
+                                <span class="fw-semibold">@Model.PaymentMethod</span>
+                            </div>
+                            <div class="d-flex justify-content-between py-1">
+                                <span class="text-muted">Payment Status</span>
+                                <span class="fw-semibold">@(isReceiptVoided ? "Voided" : (Model.PaymentStatus ?? "Paid"))</span>
+                            </div>
+                            @if (!string.IsNullOrWhiteSpace(Model.ClientName))
+                            {
+                                <div class="d-flex justify-content-between py-1">
+                                    <span class="text-muted">Customer</span>
+                                    <span class="fw-semibold">@Model.ClientName</span>
+                                </div>
+                            }
+                            <div class="d-flex justify-content-between py-1">
+                                <span class="text-muted">Processed By</span>
+                                <span class="fw-semibold">@(Model.ProcessedByUser?.username ?? "-")</span>
+                            </div>
+                        </div>
+
+                        <div class="table-responsive mb-3">
+                            <table class="table table-sm mb-0 small">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Item / Service</th>
+                                        <th class="text-center">Qty</th>
+                                        <th class="text-end">Price</th>
+                                        <th class="text-end">Subtotal</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var item in Model.SalesDetails)
+                                    {
+                                        var itemLabel = !string.IsNullOrEmpty(item.ServiceType)
+                                            ? item.ServiceType
+                                            : item.Item != null
+                                                ? PrintTrack.Services.PaperVariantCatalog.FormatDisplayName(item.Item)
+                                                : (!string.IsNullOrEmpty(item.ItemName) ? item.ItemName : "N/A");
+
+                                        <tr>
+                                            <td>@itemLabel</td>
+                                            <td class="text-center">@item.Quantity</td>
+                                            <td class="text-end">₱@item.UnitPrice.ToString("N2")</td>
+                                            <td class="text-end fw-semibold">₱@item.SubTotal.ToString("N2")</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="d-flex justify-content-between align-items-center pt-3" style="border-top: 2px dashed #cbd5e1;">
+                            <span class="fw-bold fs-6" style="color: #1E3A5F;">TOTAL</span>
+                            <span class="fw-bold fs-5 text-success">₱@Model.TotalAmount.ToString("N2")</span>
+                        </div>
+
+                        <div class="text-center text-muted small mt-3 pt-2 border-top">
+                            Thank you for your business!
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                <a asp-controller="Staff"
+                   asp-action="DownloadReceipt"
+                   asp-route-id="@Model.SaleID"
+                   class="btn btn-danger">
+                    <i class="fa-solid fa-download me-1"></i>
+                    Download Receipt
+                </a>
+            </div>
+        </div>
+    </div>
 </div>

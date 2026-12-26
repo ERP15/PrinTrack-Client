@@ -16,6 +16,14 @@
                 View all completed sales transactions.
             </p>
         </div>
+
+        <button type="button"
+                id="transactionHistoryExportPdfBtn"
+                data-base-url="@Url.Action("TransactionHistoryPDF", "Staff")"
+                class="btn btn-danger">
+            <i class="fa-solid fa-file-pdf"></i>
+            Export PDF
+        </button>
     </div>
 
     <div id="cancellationAlertHost"></div>
@@ -52,6 +60,84 @@
 
     </div>
 
+    <!-- Filter -->
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-header bg-white">
+            <h5 class="mb-0">
+                <i class="fa-solid fa-filter text-success"></i>
+                Filter Transactions
+            </h5>
+        </div>
+
+        <div class="card-body">
+            @{
+                var selectedMethod = ViewBag.PaymentMethod?.ToString() ?? "";
+                var todayMax = DateTime.Today.ToString("yyyy-MM-dd");
+                var startDateError = ViewBag.StartDateError as string;
+                var endDateError = ViewBag.EndDateError as string;
+                var generalError = ViewBag.FilterGeneralError as string;
+            }
+
+            <form method="get"
+                  id="filterForm"
+                  action="@Url.Action("TransactionHistory", "Staff")"
+                  novalidate>
+
+                <div class="row g-3 align-items-end">
+                    <!-- Start Date -->
+                    <div class="col-md-3">
+                        <label for="startDate" class="form-label">Start Date</label>
+                        <input type="date"
+                               class="form-control @((!string.IsNullOrEmpty(startDateError) || !string.IsNullOrEmpty(generalError)) ? "is-invalid" : "")"
+                               id="startDate"
+                               name="startDate"
+                               max="@todayMax"
+                               value="@(ViewBag.StartDate != null ? ((DateTime)ViewBag.StartDate).ToString("yyyy-MM-dd") : "")" />
+                        <div class="text-danger small mt-1 date-filter-error" data-error-for="startDate" style="display:@(string.IsNullOrEmpty(startDateError) ? "none" : "block");">@startDateError</div>
+                    </div>
+
+                    <!-- End Date -->
+                    <div class="col-md-3">
+                        <label for="endDate" class="form-label">End Date</label>
+                        <input type="date"
+                               class="form-control @((!string.IsNullOrEmpty(endDateError) || !string.IsNullOrEmpty(generalError)) ? "is-invalid" : "")"
+                               id="endDate"
+                               name="endDate"
+                               max="@todayMax"
+                               value="@(ViewBag.EndDate != null ? ((DateTime)ViewBag.EndDate).ToString("yyyy-MM-dd") : "")" />
+                        <div class="text-danger small mt-1 date-filter-error" data-error-for="endDate" style="display:@(string.IsNullOrEmpty(endDateError) ? "none" : "block");">@endDateError</div>
+                    </div>
+
+                    <!-- Payment Method -->
+                    <div class="col-md-3">
+                        <label for="paymentMethod" class="form-label">Payment Method</label>
+                        <select name="paymentMethod"
+                                id="paymentMethod"
+                                class="form-select @(!string.IsNullOrEmpty(generalError) ? "is-invalid" : "")">
+                            <option value="" selected="@(string.IsNullOrWhiteSpace(selectedMethod) ? "selected" : null)">All Payment Methods</option>
+                            <option value="Cash" selected="@(selectedMethod == "Cash" ? "selected" : null)">Cash</option>
+                            <option value="GCash" selected="@(selectedMethod == "GCash" ? "selected" : null)">GCash</option>
+                            <option value="Credit" selected="@(selectedMethod == "Credit" ? "selected" : null)">Credit</option>
+                        </select>
+                    </div>
+
+                    <!-- Filter Button -->
+                    <div class="col-md-3 d-flex gap-2">
+                        <button type="submit" class="btn btn-success flex-fill">
+                            <i class="fa-solid fa-filter me-1"></i>
+                            Apply Filters
+                        </button>
+                        <a id="clearFiltersBtn" href="@Url.Action("TransactionHistory", "Staff")" class="btn btn-secondary">
+                            <i class="fa-solid fa-rotate-left me-1"></i>
+                            Clear
+                        </a>
+                    </div>
+                </div>
+                <div class="text-danger small mt-2 date-filter-error" data-error-for="general" style="display:@(string.IsNullOrEmpty(generalError) ? "none" : "block");">@generalError</div>
+            </form>
+        </div>
+    </div>
+
     <div class="card shadow border-0">
         <div class="card-header bg-white">
             <h5 class="mb-0">
@@ -65,7 +151,7 @@
             @if (!Model.Any())
             {
                 <div class="alert alert-info">
-                    No transactions found.
+                    No sales found for the selected filters.
                 </div>
             }
             else
@@ -246,6 +332,35 @@
     <script>
         (function () {
             'use strict';
+
+            // Date filter & PDF export validation
+            if (typeof DateFilterValidator !== 'undefined') {
+                var validator = DateFilterValidator.init({
+                    form: '#filterForm',
+                    otherFilterSelectors: ['#paymentMethod'],
+                    clearSelector: '#clearFiltersBtn'
+                });
+
+                var exportPdfBtn = document.getElementById('transactionHistoryExportPdfBtn');
+                if (exportPdfBtn && validator) {
+                    exportPdfBtn.addEventListener('click', function (e) {
+                        e.preventDefault();
+                        if (!validator.validate({ forExport: true })) {
+                            return;
+                        }
+                        var baseUrl = exportPdfBtn.getAttribute('data-base-url');
+                        var params = new URLSearchParams();
+                        var sVal = document.getElementById('startDate')?.value || '';
+                        var eVal = document.getElementById('endDate')?.value || '';
+                        var pVal = document.getElementById('paymentMethod')?.value || '';
+                        if (sVal) params.append('startDate', sVal);
+                        if (eVal) params.append('endDate', eVal);
+                        if (pVal) params.append('paymentMethod', pVal);
+                        var qs = params.toString();
+                        window.location.href = qs ? `${baseUrl}?${qs}` : baseUrl;
+                    });
+                }
+            }
 
             var modalEl = document.getElementById('cancelSaleRequestModal');
             if (!modalEl) return;

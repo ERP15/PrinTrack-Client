@@ -1,0 +1,220 @@
+@model PrintTrack.Models.Sales
+@{
+    Layout = null;
+    var isVoided = Model.Reversal != null || string.Equals(Model.ApprovalStatus, "Voided", StringComparison.OrdinalIgnoreCase);
+}
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>Receipt #@Model.SaleID - PrinTrack</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            color: #1f2937;
+            font-size: 12px;
+            margin: 0;
+            padding: 12px;
+        }
+
+        .receipt-card {
+            border: 1px solid #d1d5db;
+            border-radius: 8px;
+            padding: 20px;
+            background: #ffffff;
+        }
+
+        .receipt-header {
+            text-align: center;
+            border-bottom: 2px dashed #cbd5e1;
+            padding-bottom: 12px;
+            margin-bottom: 14px;
+        }
+
+        .receipt-header h1 {
+            margin: 0;
+            font-size: 20px;
+            color: #1e3a5f;
+        }
+
+        .receipt-header p {
+            margin: 4px 0 0 0;
+            font-size: 11px;
+            color: #6b7280;
+        }
+
+        .void-banner {
+            text-align: center;
+            background: #1f2937;
+            color: #ffffff;
+            padding: 6px;
+            font-weight: bold;
+            font-size: 11px;
+            letter-spacing: 1px;
+            margin-bottom: 12px;
+            border-radius: 4px;
+        }
+
+        .meta-table {
+            width: 100%;
+            margin-bottom: 14px;
+            font-size: 11px;
+        }
+
+        .meta-table td {
+            padding: 3px 0;
+        }
+
+        .meta-label {
+            color: #6b7280;
+            width: 38%;
+        }
+
+        .meta-value {
+            text-align: right;
+            font-weight: 600;
+            color: #111827;
+        }
+
+        .items-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 14px;
+        }
+
+        .items-table th {
+            text-align: left;
+            font-size: 10px;
+            text-transform: uppercase;
+            color: #6b7280;
+            border-top: 1px solid #d1d5db;
+            border-bottom: 1px solid #d1d5db;
+            padding: 7px 4px;
+        }
+
+        .items-table td {
+            padding: 7px 4px;
+            border-bottom: 1px solid #f1f5f9;
+            font-size: 11px;
+        }
+
+        .text-right {
+            text-align: right;
+        }
+
+        .text-center {
+            text-align: center;
+        }
+
+        .totals-section {
+            border-top: 2px dashed #cbd5e1;
+            padding-top: 10px;
+            margin-top: 4px;
+        }
+
+        .total-row {
+            width: 100%;
+            font-size: 14px;
+            font-weight: 700;
+            color: #1e3a5f;
+        }
+
+        .receipt-footer {
+            text-align: center;
+            margin-top: 18px;
+            padding-top: 12px;
+            border-top: 1px solid #e5e7eb;
+            color: #6b7280;
+            font-size: 11px;
+        }
+    </style>
+</head>
+<body>
+    <div class="receipt-card">
+        <div class="receipt-header">
+            <h1>PrinTrack</h1>
+            <p>PrintWeaver Sales Receipt</p>
+        </div>
+
+        @if (isVoided)
+        {
+            <div class="void-banner">VOIDED TRANSACTION</div>
+        }
+
+        <table class="meta-table">
+            <tr>
+                <td class="meta-label">Receipt No.</td>
+                <td class="meta-value">#@Model.SaleID</td>
+            </tr>
+            <tr>
+                <td class="meta-label">Date &amp; Time</td>
+                <td class="meta-value">@Model.TransactionDate.ToString("MMM dd, yyyy hh:mm tt")</td>
+            </tr>
+            <tr>
+                <td class="meta-label">Payment Method</td>
+                <td class="meta-value">@Model.PaymentMethod</td>
+            </tr>
+            <tr>
+                <td class="meta-label">Payment Status</td>
+                <td class="meta-value">@(isVoided ? "Voided" : (Model.PaymentStatus ?? "Paid"))</td>
+            </tr>
+            @if (!string.IsNullOrWhiteSpace(Model.ClientName))
+            {
+                <tr>
+                    <td class="meta-label">Customer</td>
+                    <td class="meta-value">@Model.ClientName</td>
+                </tr>
+            }
+            <tr>
+                <td class="meta-label">Processed By</td>
+                <td class="meta-value">@(Model.ProcessedByUser?.username ?? "-")</td>
+            </tr>
+        </table>
+
+        <table class="items-table">
+            <thead>
+                <tr>
+                    <th>Item / Service</th>
+                    <th class="text-center">Qty</th>
+                    <th class="text-right">Price</th>
+                    <th class="text-right">Subtotal</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var item in Model.SalesDetails)
+                {
+                    var itemLabel = !string.IsNullOrEmpty(item.ServiceType)
+                        ? item.ServiceType
+                        : item.Item != null
+                            ? PrintTrack.Services.PaperVariantCatalog.FormatDisplayName(item.Item)
+                            : (!string.IsNullOrEmpty(item.ItemName) ? item.ItemName : "N/A");
+
+                    <tr>
+                        <td>@itemLabel</td>
+                        <td class="text-center">@item.Quantity</td>
+                        <td class="text-right">₱@item.UnitPrice.ToString("N2")</td>
+                        <td class="text-right">₱@item.SubTotal.ToString("N2")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        <div class="totals-section">
+            <table class="total-row">
+                <tr>
+                    <td>TOTAL</td>
+                    <td class="text-right">₱@Model.TotalAmount.ToString("N2")</td>
+                </tr>
+            </table>
+        </div>
+
+        <div class="receipt-footer">
+            Thank you for your business!
+        </div>
+    </div>
+</body>
+</html>

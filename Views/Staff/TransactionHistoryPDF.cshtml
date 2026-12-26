@@ -1,0 +1,198 @@
+@model SalesReportViewModel
+@{
+    Layout = null;
+    var validCount = ViewBag.ValidTransactionCount is int c ? c : Model.Sales.Count(x => x.Reversal == null && !string.Equals(x.ApprovalStatus, "Voided", StringComparison.OrdinalIgnoreCase));
+    var validTotal = ViewBag.ValidTotalSales is decimal t ? t : Model.Sales.Where(x => x.Reversal == null && !string.Equals(x.ApprovalStatus, "Voided", StringComparison.OrdinalIgnoreCase)).Sum(x => x.TotalAmount);
+}
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>PrinTrack Transaction History Report</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            color: #1f2937;
+            font-size: 12px;
+            margin: 0;
+            padding: 0;
+        }
+
+        .page-container {
+            padding: 20px;
+        }
+
+        .header {
+            border-bottom: 2px solid #1e3a8a;
+            padding-bottom: 12px;
+            margin-bottom: 16px;
+        }
+
+        .header h1 {
+            margin: 0;
+            font-size: 22px;
+            color: #1e3a8a;
+            font-weight: 600;
+        }
+
+        .header p {
+            margin: 4px 0 0 0;
+            color: #6b7280;
+            font-size: 12px;
+        }
+
+        .report-info {
+            margin-top: 10px;
+            font-size: 11px;
+            color: #6b7280;
+            line-height: 1.6;
+        }
+
+        .report-info strong {
+            color: #1f2937;
+        }
+
+        .summary-row {
+            margin-bottom: 16px;
+            font-size: 12px;
+        }
+
+        .summary-row span {
+            display: inline-block;
+            margin-right: 24px;
+            padding: 6px 12px;
+            background: #f3f4f6;
+            border-radius: 4px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 12px;
+            background-color: #ffffff;
+        }
+
+        thead {
+            background-color: #1e3a8a;
+            color: #ffffff;
+        }
+
+        th {
+            padding: 10px;
+            text-align: left;
+            font-weight: 600;
+            font-size: 11px;
+            border: 1px solid #1e3a8a;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        td {
+            border: 1px solid #d1d5db;
+            padding: 8px 10px;
+            font-size: 11px;
+        }
+
+        tbody tr {
+            page-break-inside: avoid;
+        }
+
+        tbody tr:nth-child(even) {
+            background-color: #f9fafb;
+        }
+
+        .amount {
+            text-align: right;
+            font-weight: 600;
+            color: #059669;
+        }
+
+        .empty-row {
+            text-align: center;
+            color: #6b7280;
+            padding: 16px;
+        }
+    </style>
+</head>
+<body>
+    <div class="page-container">
+        <div class="header">
+            <h1>PrinTrack - Transaction History Report</h1>
+            <p>Completed sales transactions summary</p>
+            <div class="report-info">
+                <strong>Generated On:</strong> @DateTime.Now.ToString("MMM dd, yyyy hh:mm tt")
+                &nbsp;|&nbsp;
+                <strong>Date Range:</strong>
+                @if (Model.StartDate.HasValue && Model.EndDate.HasValue)
+                {
+                    @($"{Model.StartDate.Value:MMM dd, yyyy} - {Model.EndDate.Value:MMM dd, yyyy}")
+                }
+                else
+                {
+                    @("All Dates")
+                }
+                &nbsp;|&nbsp;
+                <strong>Payment Method:</strong>
+                @(string.IsNullOrWhiteSpace(Model.PaymentMethod) ? "All Payment Methods" : Model.PaymentMethod)
+            </div>
+        </div>
+
+        <div class="summary-row">
+            <span><strong>Total Transactions:</strong> @validCount</span>
+            <span><strong>Total Sales:</strong> ₱@validTotal.ToString("N2")</span>
+        </div>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Sale ID</th>
+                    <th>Date</th>
+                    <th>Total Amount</th>
+                    <th>Payment Method</th>
+                    <th>Client</th>
+                    <th>Status</th>
+                    <th>Processed By</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Sales == null || Model.Sales.Count == 0)
+                {
+                    <tr>
+                        <td colspan="7" class="empty-row">No transactions found for the selected filters.</td>
+                    </tr>
+                }
+                else
+                {
+                    foreach (var sale in Model.Sales)
+                    {
+                        var isVoided = sale.Reversal != null || string.Equals(sale.ApprovalStatus, "Voided", StringComparison.OrdinalIgnoreCase);
+                        var hasPendingRequest = sale.CancellationRequests?.Any(r => r.Status == "Pending") == true;
+                        var hasRejectedRequest = sale.CancellationRequests?.Any(r => r.Status == "Rejected") == true;
+                        var statusText = isVoided
+                            ? "Voided"
+                            : hasPendingRequest
+                                ? "Pending"
+                                : hasRejectedRequest
+                                    ? "Request Rejected"
+                                    : "Approved";
+
+                        <tr>
+                            <td>#@sale.SaleID</td>
+                            <td>@sale.TransactionDate.ToString("MMM dd, yyyy hh:mm tt")</td>
+                            <td class="amount">₱@sale.TotalAmount.ToString("N2")</td>
+                            <td>@sale.PaymentMethod</td>
+                            <td>@(sale.ClientName ?? "-")</td>
+                            <td>@statusText</td>
+                            <td>@(sale.ProcessedByUser?.username ?? "-")</td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</body>
+</html>

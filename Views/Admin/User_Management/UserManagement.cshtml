@@ -4,6 +4,89 @@
     ViewData["Title"] = "User Management";
 }
 
+<style>
+    .um-action-buttons {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: nowrap;
+        white-space: nowrap;
+    }
+
+    .um-action-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        height: 34px;
+        padding: 0 12px;
+        font-size: 13px;
+        font-weight: 500;
+        line-height: 1;
+        border: none;
+        border-radius: 8px;
+        color: #FFFFFF;
+        text-decoration: none;
+        white-space: nowrap;
+        cursor: pointer;
+        box-shadow: none;
+        transition: background-color 0.15s ease;
+    }
+
+    .um-action-btn:hover,
+    .um-action-btn:focus,
+    .um-action-btn:active {
+        color: #FFFFFF;
+        text-decoration: none;
+        box-shadow: none;
+    }
+
+    .um-action-btn i {
+        color: #FFFFFF;
+        font-size: 13px;
+    }
+
+    .um-btn-edit {
+        background-color: #3B82F6;
+    }
+
+    .um-btn-edit:hover,
+    .um-btn-edit:focus,
+    .um-btn-edit:active {
+        background-color: #2563EB;
+    }
+
+    .um-btn-deactivate {
+        background-color: #2C5282;
+    }
+
+    .um-btn-deactivate:hover,
+    .um-btn-deactivate:focus,
+    .um-btn-deactivate:active {
+        background-color: #234269;
+    }
+
+    .um-btn-activate {
+        background-color: #2563EB;
+    }
+
+    .um-btn-activate:hover,
+    .um-btn-activate:focus,
+    .um-btn-activate:active {
+        background-color: #1D4ED8;
+    }
+
+    .um-btn-delete {
+        background-color: #1E3A5F;
+    }
+
+    .um-btn-delete:hover,
+    .um-btn-delete:focus,
+    .um-btn-delete:active {
+        background-color: #152A45;
+    }
+</style>
+
 <h2 class="fw-bold">User Management</h2>
 
 @if (TempData["SuccessMessage"] != null)
@@ -62,36 +145,42 @@
                     }
                 </td>
 
-                <td>
-                    <a asp-action="EditUser"
-                       asp-route-id="@user.Id"
-                       class="btn btn-warning btn-sm">
-                        Edit
-                    </a>
+                <td class="align-middle text-nowrap">
+                    <div class="um-action-buttons">
+                        <a asp-action="EditUser"
+                           asp-route-id="@user.Id"
+                           class="um-action-btn um-btn-edit">
+                            <i class="fa-solid fa-pencil"></i>
+                            <span>Edit</span>
+                        </a>
 
-                    <button type="button"
-                            class="btn btn-sm @(user.IsActive ? "btn-secondary" : "btn-success") btn-toggle-user"
-                            data-user-id="@user.Id"
-                            data-user-name="@user.username"
-                            data-is-active="@user.IsActive.ToString().ToLower()">
-                        @if (user.IsActive)
-                        {
-                            <i class="fa-solid fa-user-slash me-1"></i><text>Deactivate</text>
-                        }
-                        else
-                        {
-                            <i class="fa-solid fa-user-check me-1"></i><text>Activate</text>
-                        }
-                    </button>
+                        <button type="button"
+                                class="um-action-btn @(user.IsActive ? "um-btn-deactivate" : "um-btn-activate") btn-toggle-user"
+                                data-user-id="@user.Id"
+                                data-user-name="@user.username"
+                                data-is-active="@user.IsActive.ToString().ToLower()">
+                            @if (user.IsActive)
+                            {
+                                <i class="fa-solid fa-user-slash"></i>
+                                <span>Deactivate</span>
+                            }
+                            else
+                            {
+                                <i class="fa-solid fa-user-check"></i>
+                                <span>Activate</span>
+                            }
+                        </button>
 
-                    <button type="button"
-                            class="btn btn-danger btn-sm btn-delete-user"
-                            data-user-id="@user.Id"
-                            data-user-name="@user.username"
-                            data-user-email="@user.user_email"
-                            data-user-role="@user.user_role">
-                        <i class="fa-solid fa-trash-can me-1"></i> Delete
-                    </button>
+                        <button type="button"
+                                class="um-action-btn um-btn-delete btn-delete-user"
+                                data-user-id="@user.Id"
+                                data-user-name="@user.username"
+                                data-user-email="@user.user_email"
+                                data-user-role="@user.user_role">
+                            <i class="fa-solid fa-trash"></i>
+                            <span>Delete</span>
+                        </button>
+                    </div>
                 </td>
             </tr>
         }

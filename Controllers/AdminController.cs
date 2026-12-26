@@ -193,24 +193,40 @@ namespace PrintTrack.Controllers
                     .ThenInclude(r => r.ReviewedByUser)
                 .AsQueryable();
 
-            // Apply date filters - work independently
-            if (startDate.HasValue)
-            {
-                // If only start date is provided, filter from start date to today
-                querySales = querySales.Where(s => s.TransactionDate.Date >= startDate.Value.Date);
-            }
+            var isFilterSubmitted = Request.Query.ContainsKey("startDate") ||
+                                    Request.Query.ContainsKey("endDate") ||
+                                    Request.Query.ContainsKey("paymentMethod");
 
-            if (endDate.HasValue)
-            {
-                // Add one day to endDate to include the entire day
-                var endDatePlusOne = endDate.Value.AddDays(1).Date;
-                querySales = querySales.Where(s => s.TransactionDate.Date < endDatePlusOne);
-            }
+            var validation = DateFilterValidator.Validate(
+                startDate,
+                endDate,
+                hasOtherFilterSelected: !string.IsNullOrWhiteSpace(paymentMethod),
+                requireAtLeastOneFilter: isFilterSubmitted);
 
-            // Apply payment method filter only if specified
-            if (!string.IsNullOrWhiteSpace(paymentMethod))
+            ViewBag.StartDateError = validation.StartDateError;
+            ViewBag.EndDateError = validation.EndDateError;
+            ViewBag.FilterGeneralError = validation.GeneralError;
+
+            if (validation.IsValid)
             {
-                querySales = querySales.Where(s => s.PaymentMethod == paymentMethod);
+                // Apply date filters
+                if (startDate.HasValue)
+                {
+                    querySales = querySales.Where(s => s.TransactionDate.Date >= startDate.Value.Date);
+                }
+
+                if (endDate.HasValue)
+                {
+                    // Add one day to endDate to include the entire day
+                    var endDatePlusOne = endDate.Value.AddDays(1).Date;
+                    querySales = querySales.Where(s => s.TransactionDate.Date < endDatePlusOne);
+                }
+
+                // Apply payment method filter only if specified
+                if (!string.IsNullOrWhiteSpace(paymentMethod))
+                {
+                    querySales = querySales.Where(s => s.PaymentMethod == paymentMethod);
+                }
             }
 
             if (!startDate.HasValue && !endDate.HasValue)
@@ -268,6 +284,17 @@ namespace PrintTrack.Controllers
 
         public IActionResult SalesReportPDF(DateTime? startDate, DateTime? endDate, string paymentMethod)
         {
+            var validation = DateFilterValidator.Validate(
+                startDate,
+                endDate,
+                hasOtherFilterSelected: !string.IsNullOrWhiteSpace(paymentMethod),
+                requireAtLeastOneFilter: false);
+
+            if (!validation.IsValid)
+            {
+                return BadRequest(validation.GetCombinedMessage());
+            }
+
             var querySalesPDF = _context.Sales
                 .Include(s => s.SalesDetails)
                 .ThenInclude(sd => sd.Item)
@@ -574,7 +601,23 @@ namespace PrintTrack.Controllers
 
         public async Task<IActionResult> AuditLogs(DateTime? startDate, DateTime? endDate)
         {
-            var logs = BuildAuditLogQuery(startDate, endDate);
+            var isFilterSubmitted = Request.Query.ContainsKey("startDate") ||
+                                    Request.Query.ContainsKey("endDate");
+
+            var validation = DateFilterValidator.Validate(
+                startDate,
+                endDate,
+                hasOtherFilterSelected: false,
+                requireAtLeastOneFilter: isFilterSubmitted);
+
+            ViewBag.StartDateError = validation.StartDateError;
+            ViewBag.EndDateError = validation.EndDateError;
+            ViewBag.FilterGeneralError = validation.GeneralError;
+
+            var logs = validation.IsValid
+                ? BuildAuditLogQuery(startDate, endDate)
+                : BuildAuditLogQuery(null, null);
+
             ViewBag.StartDate = startDate;
             ViewBag.EndDate = endDate;
             return View("~/Views/Admin/AuditLogs.cshtml", await logs.ToListAsync());
@@ -582,6 +625,12 @@ namespace PrintTrack.Controllers
 
         public async Task<IActionResult> ExportAuditLogsToExcel(DateTime? startDate, DateTime? endDate)
         {
+            var validation = DateFilterValidator.Validate(startDate, endDate, false, false);
+            if (!validation.IsValid)
+            {
+                return BadRequest(validation.GetCombinedMessage());
+            }
+
             var logs = await BuildAuditLogQuery(startDate, endDate).ToListAsync();
             using var workbook = new XLWorkbook();
             var worksheet = workbook.Worksheets.Add("Audit Logs");
@@ -610,6 +659,12 @@ namespace PrintTrack.Controllers
 
         public async Task<IActionResult> ExportAuditLogsToCsv(DateTime? startDate, DateTime? endDate)
         {
+            var validation = DateFilterValidator.Validate(startDate, endDate, false, false);
+            if (!validation.IsValid)
+            {
+                return BadRequest(validation.GetCombinedMessage());
+            }
+
             var logs = await BuildAuditLogQuery(startDate, endDate).ToListAsync();
             var csv = new StringBuilder("Date and Time,User,Action\r\n");
             foreach (var log in logs)
@@ -626,6 +681,12 @@ namespace PrintTrack.Controllers
 
         public async Task<IActionResult> AuditLogsPdf(DateTime? startDate, DateTime? endDate)
         {
+            var validation = DateFilterValidator.Validate(startDate, endDate, false, false);
+            if (!validation.IsValid)
+            {
+                return BadRequest(validation.GetCombinedMessage());
+            }
+
             var viewModel = new AuditLogReportViewModel
             {
                 Logs = await BuildAuditLogQuery(startDate, endDate).ToListAsync(),
@@ -759,6 +820,20 @@ namespace PrintTrack.Controllers
                     }
 
                     paymentAmount = Math.Round(amount.Value, 2, MidpointRounding.AwayFromZero);
+                    var minimumPartialPayment = Math.Min(
+                        previousBalance,
+                        Math.Max(0.01m, Math.Round(previousBalance * 0.20m, 2, MidpointRounding.AwayFromZero)));
+
+                    if (paymentAmount < minimumPartialPayment)
+                    {
+                        await transaction.RollbackAsync();
+                        return BadRequest(new
+                        {
+                            success = false,
+                            message = $"Partial payment must be at least 20% of the remaining balance (minimum ₱{minimumPartialPayment:N2})."
+                        });
+                    }
+
                     if (paymentAmount > previousBalance)
                     {
                         await transaction.RollbackAsync();
@@ -1458,6 +1533,17 @@ namespace PrintTrack.Controllers
         [HttpGet]
         public async Task<IActionResult> ExportSalesToExcel(DateTime? startDate, DateTime? endDate, string paymentMethod)
         {
+            var validation = DateFilterValidator.Validate(
+                startDate,
+                endDate,
+                hasOtherFilterSelected: !string.IsNullOrWhiteSpace(paymentMethod),
+                requireAtLeastOneFilter: false);
+
+            if (!validation.IsValid)
+            {
+                return BadRequest(validation.GetCombinedMessage());
+            }
+
             var querySales = _context.Sales
                 .Include(s => s.SalesDetails)
                 .ThenInclude(sd => sd.Item)
@@ -1533,6 +1619,17 @@ namespace PrintTrack.Controllers
         [HttpGet]
         public async Task<IActionResult> ExportSalesToCsv(DateTime? startDate, DateTime? endDate, string paymentMethod)
         {
+            var validation = DateFilterValidator.Validate(
+                startDate,
+                endDate,
+                hasOtherFilterSelected: !string.IsNullOrWhiteSpace(paymentMethod),
+                requireAtLeastOneFilter: false);
+
+            if (!validation.IsValid)
+            {
+                return BadRequest(validation.GetCombinedMessage());
+            }
+
             var querySales = _context.Sales
                 .Include(s => s.SalesDetails)
                 .ThenInclude(sd => sd.Item)

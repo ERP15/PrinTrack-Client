@@ -22,12 +22,16 @@
                 <i class="fa-solid fa-file-pdf me-1"></i>
                 Export to PDF
             </button>
-            <a href="@Url.Action("ExportSalesToExcel", "Admin", new { startDate = ViewBag.StartDate?.ToString("yyyy-MM-dd"), endDate = ViewBag.EndDate?.ToString("yyyy-MM-dd"), paymentMethod = ViewBag.PaymentMethod })"
+            <a id="exportExcelBtn"
+               href="@Url.Action("ExportSalesToExcel", "Admin", new { startDate = ViewBag.StartDate?.ToString("yyyy-MM-dd"), endDate = ViewBag.EndDate?.ToString("yyyy-MM-dd"), paymentMethod = ViewBag.PaymentMethod })"
+               data-base-url="@Url.Action("ExportSalesToExcel", "Admin")"
                class="btn btn-success">
                 <i class="fa-solid fa-file-excel me-1"></i>
                 Export to Excel
             </a>
-            <a href="@Url.Action("ExportSalesToCsv", "Admin", new { startDate = ViewBag.StartDate?.ToString("yyyy-MM-dd"), endDate = ViewBag.EndDate?.ToString("yyyy-MM-dd"), paymentMethod = ViewBag.PaymentMethod })"
+            <a id="exportCsvBtn"
+               href="@Url.Action("ExportSalesToCsv", "Admin", new { startDate = ViewBag.StartDate?.ToString("yyyy-MM-dd"), endDate = ViewBag.EndDate?.ToString("yyyy-MM-dd"), paymentMethod = ViewBag.PaymentMethod })"
+               data-base-url="@Url.Action("ExportSalesToCsv", "Admin")"
                class="btn btn-success">
                 <i class="fa-solid fa-file-csv me-1"></i>
                 Export to CSV
@@ -111,37 +115,46 @@
         <div class="card-body">
             @{
                 var selectedMethod = ViewBag.PaymentMethod?.ToString() ?? "";
+                var todayMax = DateTime.Today.ToString("yyyy-MM-dd");
+                var startDateError = ViewBag.StartDateError as string;
+                var endDateError = ViewBag.EndDateError as string;
+                var generalError = ViewBag.FilterGeneralError as string;
             }
 
             <form method="get"
                   id="filterForm"
-                  action="@Url.Action("SalesReports", "Admin")">
+                  action="@Url.Action("SalesReports", "Admin")"
+                  novalidate>
 
                 <div class="row g-3 align-items-end">
                     <!-- Start Date -->
                     <div class="col-md-3">
                         <label for="startDate" class="form-label">Start Date</label>
                         <input type="date"
-                               class="form-control"
+                               class="form-control @((!string.IsNullOrEmpty(startDateError) || !string.IsNullOrEmpty(generalError)) ? "is-invalid" : "")"
                                id="startDate"
                                name="startDate"
+                               max="@todayMax"
                                value="@(ViewBag.StartDate != null ? ((DateTime)ViewBag.StartDate).ToString("yyyy-MM-dd") : "")" />
+                        <div class="text-danger small mt-1 date-filter-error" data-error-for="startDate" style="display:@(string.IsNullOrEmpty(startDateError) ? "none" : "block");">@startDateError</div>
                     </div>
 
                     <!-- End Date -->
                     <div class="col-md-3">
                         <label for="endDate" class="form-label">End Date</label>
                         <input type="date"
-                               class="form-control"
+                               class="form-control @((!string.IsNullOrEmpty(endDateError) || !string.IsNullOrEmpty(generalError)) ? "is-invalid" : "")"
                                id="endDate"
                                name="endDate"
+                               max="@todayMax"
                                value="@(ViewBag.EndDate != null ? ((DateTime)ViewBag.EndDate).ToString("yyyy-MM-dd") : "")" />
+                        <div class="text-danger small mt-1 date-filter-error" data-error-for="endDate" style="display:@(string.IsNullOrEmpty(endDateError) ? "none" : "block");">@endDateError</div>
                     </div>
 
                     <!-- Payment Method -->
                     <div class="col-md-3">
                         <label for="paymentMethod" class="form-label">Payment Method</label>
-                        <select name="paymentMethod" id="paymentMethod" class="form-select">
+                        <select name="paymentMethod" id="paymentMethod" class="form-select @(!string.IsNullOrEmpty(generalError) ? "is-invalid" : "")">
                             <option value="" selected="@(string.IsNullOrWhiteSpace(selectedMethod) ? "selected" : null)">All Payment Methods</option>
                             <option value="Cash" selected="@(selectedMethod == "Cash" ? "selected" : null)">Cash</option>
                             <option value="GCash" selected="@(selectedMethod == "GCash" ? "selected" : null)">GCash</option>
@@ -155,12 +168,13 @@
                             <i class="fa-solid fa-filter me-1"></i>
                             Apply Filters
                         </button>
-                        <a href="@Url.Action("SalesReports", "Admin")" class="btn btn-secondary">
+                        <a id="clearFiltersBtn" href="@Url.Action("SalesReports", "Admin")" class="btn btn-secondary">
                             <i class="fa-solid fa-rotate-left me-1"></i>
                             Clear
                         </a>
                     </div>
                 </div>
+                <div class="text-danger small mt-2 date-filter-error" data-error-for="general" style="display:@(string.IsNullOrEmpty(generalError) ? "none" : "block");">@generalError</div>
             </form>
         </div>
     </div>
@@ -188,6 +202,14 @@
             </thead>
 
             <tbody>
+                @if (Model == null || Model.Count == 0)
+                {
+                    <tr>
+                        <td colspan="13" class="text-center text-muted py-4">No sales found for the selected filters.</td>
+                    </tr>
+                }
+                else
+                {
                 @foreach (var sale in Model)
                 {
                     var isVoided = sale.Reversal != null || string.Equals(sale.ApprovalStatus, "Voided", StringComparison.OrdinalIgnoreCase);
@@ -382,6 +404,7 @@
                         detailIndex++;
                     }
                 }
+                }
             </tbody>
         </table>
     </div>
@@ -465,6 +488,36 @@
             function getAntiForgeryToken() {
                 var tokenEl = document.querySelector('input[name="__RequestVerificationToken"]');
                 return tokenEl ? tokenEl.value : '';
+            }
+
+            // Date filter & export validation
+            if (typeof DateFilterValidator !== 'undefined') {
+                var validator = DateFilterValidator.init({
+                    form: '#filterForm',
+                    otherFilterSelectors: ['#paymentMethod'],
+                    clearSelector: '#clearFiltersBtn'
+                });
+
+                ['exportExcelBtn', 'exportCsvBtn'].forEach(function (btnId) {
+                    var btn = document.getElementById(btnId);
+                    if (!btn || !validator) return;
+                    btn.addEventListener('click', function (e) {
+                        e.preventDefault();
+                        if (!validator.validate({ forExport: true })) {
+                            return;
+                        }
+                        var baseUrl = btn.getAttribute('data-base-url');
+                        var params = new URLSearchParams();
+                        var sVal = document.getElementById('startDate')?.value || '';
+                        var eVal = document.getElementById('endDate')?.value || '';
+                        var pVal = document.getElementById('paymentMethod')?.value || '';
+                        if (sVal) params.append('startDate', sVal);
+                        if (eVal) params.append('endDate', eVal);
+                        if (pVal) params.append('paymentMethod', pVal);
+                        var qs = params.toString();
+                        window.location.href = qs ? `${baseUrl}?${qs}` : baseUrl;
+                    });
+                });
             }
 
             // 0. Approve Pending Sale (finalizes sale so Staff can no longer request Cancel/Void)

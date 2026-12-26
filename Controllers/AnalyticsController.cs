@@ -32,7 +32,21 @@ namespace PrintTrack.Controllers
         {
             try
             {
-                var (rangeStart, rangeEnd) = GetDateRange(period, startDate, endDate);
+                var isCustom = string.Equals(period, "custom", StringComparison.OrdinalIgnoreCase);
+                var validation = DateFilterValidator.Validate(
+                    startDate,
+                    endDate,
+                    hasOtherFilterSelected: !isCustom && !string.IsNullOrWhiteSpace(period),
+                    requireAtLeastOneFilter: false,
+                    requireBothDates: isCustom);
+
+                ViewBag.StartDateError = validation.StartDateError;
+                ViewBag.EndDateError = validation.EndDateError;
+                ViewBag.FilterGeneralError = validation.GeneralError;
+
+                var (rangeStart, rangeEnd) = validation.IsValid
+                    ? GetDateRange(period, startDate, endDate)
+                    : GetDateRange("today", null, null);
 
                 var kpiData = await CalculateKPIMetrics(rangeStart, rangeEnd);
                 ViewBag.TotalSales = kpiData.TotalSales;
@@ -87,12 +101,17 @@ namespace PrintTrack.Controllers
         {
             try
             {
-                if (period == "custom" &&
-                (!startDate.HasValue ||
-                 !endDate.HasValue ||
-                 startDate.Value.Date > endDate.Value.Date))
+                var isCustom = string.Equals(period, "custom", StringComparison.OrdinalIgnoreCase);
+                var validation = DateFilterValidator.Validate(
+                    startDate,
+                    endDate,
+                    hasOtherFilterSelected: !isCustom && !string.IsNullOrWhiteSpace(period),
+                    requireAtLeastOneFilter: false,
+                    requireBothDates: isCustom);
+
+                if (!validation.IsValid)
                 {
-                    return BadRequest("Invalid custom date range.");
+                    return BadRequest(validation.GetCombinedMessage());
                 }
 
                 var (rangeStart, rangeEnd) = GetDateRange(period, startDate, endDate);

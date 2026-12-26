@@ -18,8 +18,11 @@ const CreditCollectionsModule = (function () {
 
             let paymentAmount = null;
             if (newStatus === 'Partial') {
+                const minPartialPayment = hasBalance
+                    ? Math.min(rawBalance, Math.max(0.01, Math.round(rawBalance * 0.20 * 100) / 100))
+                    : 0;
                 const balanceHint = hasBalance
-                    ? ` (Remaining balance: ₱${rawBalance.toFixed(2)})`
+                    ? ` (Remaining balance: ₱${rawBalance.toFixed(2)}, Minimum 20%: ₱${minPartialPayment.toFixed(2)})`
                     : '';
                 const input = prompt(`Enter partial payment amount${balanceHint}:`);
                 if (input === null) {
@@ -29,6 +32,11 @@ const CreditCollectionsModule = (function () {
                 paymentAmount = parseFloat(input.trim());
                 if (!Number.isFinite(paymentAmount) || paymentAmount <= 0) {
                     alert('Please enter a valid payment amount greater than 0.');
+                    return;
+                }
+
+                if (hasBalance && Math.round(paymentAmount * 100) < Math.round(minPartialPayment * 100)) {
+                    alert(`Partial payment must be at least 20% of the remaining balance (minimum ₱${minPartialPayment.toFixed(2)}).`);
                     return;
                 }
 

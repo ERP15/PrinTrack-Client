@@ -108,11 +108,16 @@
         <div class="card-body">
             @{
                 var selectedMethod = ViewBag.PaymentMethod?.ToString() ?? "";
+                var todayMax = DateTime.Today.ToString("yyyy-MM-dd");
+                var startDateError = ViewBag.StartDateError as string;
+                var endDateError = ViewBag.EndDateError as string;
+                var generalError = ViewBag.FilterGeneralError as string;
             }
 
             <form method="get"
                   id="filterForm"
-                  action="@Url.Action("StaffSalesReport", "Staff")">
+                  action="@Url.Action("StaffSalesReport", "Staff")"
+                  novalidate>
 
                 <div class="row g-3 align-items-end">
 
@@ -123,10 +128,12 @@
                         </label>
 
                         <input type="date"
-                               class="form-control"
+                               class="form-control @((!string.IsNullOrEmpty(startDateError) || !string.IsNullOrEmpty(generalError)) ? "is-invalid" : "")"
                                id="startDate"
                                name="startDate"
+                               max="@todayMax"
                                value="@(ViewBag.StartDate?.ToString("yyyy-MM-dd") ?? "")" />
+                        <div class="text-danger small mt-1 date-filter-error" data-error-for="startDate" style="display:@(string.IsNullOrEmpty(startDateError) ? "none" : "block");">@startDateError</div>
                     </div>
 
                     <!-- End Date -->
@@ -136,10 +143,12 @@
                         </label>
 
                         <input type="date"
-                               class="form-control"
+                               class="form-control @((!string.IsNullOrEmpty(endDateError) || !string.IsNullOrEmpty(generalError)) ? "is-invalid" : "")"
                                id="endDate"
                                name="endDate"
+                               max="@todayMax"
                                value="@(ViewBag.EndDate?.ToString("yyyy-MM-dd") ?? "")" />
+                        <div class="text-danger small mt-1 date-filter-error" data-error-for="endDate" style="display:@(string.IsNullOrEmpty(endDateError) ? "none" : "block");">@endDateError</div>
                     </div>
 
                     <!-- Payment Method -->
@@ -150,7 +159,7 @@
 
                         <select name="paymentMethod"
                                 id="paymentMethod"
-                                class="form-select">
+                                class="form-select @(!string.IsNullOrEmpty(generalError) ? "is-invalid" : "")">
 
                             <option value=""
                                     selected="@(string.IsNullOrWhiteSpace(selectedMethod) ? "selected" : null)">
@@ -181,13 +190,14 @@
                             <i class="fa-solid fa-filter me-1"></i>
                             Apply Filters
                         </button>
-                        <a href="@Url.Action("StaffSalesReport", "Staff")" class="btn btn-secondary">
+                        <a id="clearFiltersBtn" href="@Url.Action("StaffSalesReport", "Staff")" class="btn btn-secondary">
                             <i class="fa-solid fa-rotate-left me-1"></i>
                             Clear
                         </a>
                     </div>
 
                 </div>
+                <div class="text-danger small mt-2 date-filter-error" data-error-for="general" style="display:@(string.IsNullOrEmpty(generalError) ? "none" : "block");">@generalError</div>
             </form>
         </div>
     </div>
@@ -344,9 +354,23 @@
             {
                 <div class="alert alert-info text-center" role="alert">
                     <i class="fa-solid fa-inbox fa-2x mb-3"></i>
-                    <p>No sales transactions found for the selected date range.</p>
+                    <p>No sales found for the selected filters.</p>
                 </div>
             }
         </div>
     </div>  
 </div>
+
+@section Scripts {
+    <script>
+        (function () {
+            if (typeof DateFilterValidator !== 'undefined') {
+                DateFilterValidator.init({
+                    form: '#filterForm',
+                    otherFilterSelectors: ['#paymentMethod'],
+                    clearSelector: '#clearFiltersBtn'
+                });
+            }
+        }());
+    </script>
+}

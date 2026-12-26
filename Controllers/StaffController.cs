@@ -102,25 +102,42 @@ namespace PrintTrack.Controllers
                     .AsQueryable(),
                 currentUserId);
 
-            // Apply date filters - work independently
-            if (startDate.HasValue)
-            {
-                // If only start date is provided, filter from start date onwards
-                querySales = querySales.Where(s => s.TransactionDate.Date >= startDate.Value.Date);
-            }
+            var isFilterSubmitted = Request.Query.ContainsKey("startDate") ||
+                                    Request.Query.ContainsKey("endDate") ||
+                                    Request.Query.ContainsKey("paymentMethod");
 
-            if (endDate.HasValue)
-            {
-                // Add one day to endDate to include the entire day
-                var endOfDay = endDate.Value.Date.AddDays(1).AddTicks(-1);
-                querySales = querySales.Where(s => s.TransactionDate <= endOfDay);
-            }
+            var hasPaymentMethod = !string.IsNullOrWhiteSpace(paymentMethod) &&
+                                   !paymentMethod.Trim().Equals("All", StringComparison.OrdinalIgnoreCase);
 
-            // Apply payment method filter only if specified
-            if (!string.IsNullOrWhiteSpace(paymentMethod) &&
-                !paymentMethod.Trim().Equals("All", StringComparison.OrdinalIgnoreCase))
+            var validation = DateFilterValidator.Validate(
+                startDate,
+                endDate,
+                hasOtherFilterSelected: hasPaymentMethod,
+                requireAtLeastOneFilter: isFilterSubmitted);
+
+            ViewBag.StartDateError = validation.StartDateError;
+            ViewBag.EndDateError = validation.EndDateError;
+            ViewBag.FilterGeneralError = validation.GeneralError;
+
+            if (validation.IsValid)
             {
-                querySales = querySales.Where(s => s.PaymentMethod == paymentMethod.Trim());
+                if (startDate.HasValue)
+                {
+                    querySales = querySales.Where(s => s.TransactionDate.Date >= startDate.Value.Date);
+                }
+
+                if (endDate.HasValue)
+                {
+                    // Add one day to endDate to include the entire day
+                    var endOfDay = endDate.Value.Date.AddDays(1).AddTicks(-1);
+                    querySales = querySales.Where(s => s.TransactionDate <= endOfDay);
+                }
+
+                // Apply payment method filter only if specified
+                if (hasPaymentMethod)
+                {
+                    querySales = querySales.Where(s => s.PaymentMethod == paymentMethod.Trim());
+                }
             }
 
             var salesList = await querySales.OrderByDescending(s => s.TransactionDate).ToListAsync();
@@ -171,6 +188,20 @@ namespace PrintTrack.Controllers
             if (!IsAdminOrOwner() && !TryGetCurrentUserId(out currentUserId))
             {
                 return Forbid();
+            }
+
+            var hasPaymentMethod = !string.IsNullOrWhiteSpace(paymentMethod) &&
+                                   !paymentMethod.Trim().Equals("All", StringComparison.OrdinalIgnoreCase);
+
+            var validation = DateFilterValidator.Validate(
+                startDate,
+                endDate,
+                hasOtherFilterSelected: hasPaymentMethod,
+                requireAtLeastOneFilter: false);
+
+            if (!validation.IsValid)
+            {
+                return BadRequest(validation.GetCombinedMessage());
             }
 
             var querySales = ApplySalesOwnershipFilter(
@@ -239,7 +270,7 @@ namespace PrintTrack.Controllers
         }
 
 
-        public async Task<IActionResult> TransactionHistory()
+        public async Task<IActionResult> TransactionHistory(DateTime? startDate, DateTime? endDate, string paymentMethod)
         {
             var currentUserId = 0;
             if (!IsAdminOrOwner() && !TryGetCurrentUserId(out currentUserId))
@@ -247,18 +278,60 @@ namespace PrintTrack.Controllers
                 return Forbid();
             }
 
-            var transcations = await ApplySalesOwnershipFilter(
-                    _context.Sales
-                        .Include(s => s.Reversal)
-                        .Include(s => s.ApprovedByUser)
-                        .Include(s => s.CreditPayments)
-                        .Include(s => s.CreditAdjustments)
-                        .Include(s => s.CancellationRequests)
-                            .ThenInclude(r => r.RequestedByUser)
-                        .Include(s => s.CancellationRequests)
-                            .ThenInclude(r => r.ReviewedByUser)
-                        .AsQueryable(),
-                    currentUserId)
+            var isFilterSubmitted = Request.Query.ContainsKey("startDate") ||
+                                    Request.Query.ContainsKey("endDate") ||
+                                    Request.Query.ContainsKey("paymentMethod");
+
+            var hasPaymentMethod = !string.IsNullOrWhiteSpace(paymentMethod) &&
+                                   !paymentMethod.Trim().Equals("All", StringComparison.OrdinalIgnoreCase);
+
+            var validation = DateFilterValidator.Validate(
+                startDate,
+                endDate,
+                hasOtherFilterSelected: hasPaymentMethod,
+                requireAtLeastOneFilter: isFilterSubmitted);
+
+            ViewBag.StartDateError = validation.StartDateError;
+            ViewBag.EndDateError = validation.EndDateError;
+            ViewBag.FilterGeneralError = validation.GeneralError;
+            ViewBag.StartDate = startDate;
+            ViewBag.EndDate = endDate;
+            ViewBag.PaymentMethod = paymentMethod ?? "";
+
+            var query = ApplySalesOwnershipFilter(
+                _context.Sales
+                    .Include(s => s.Reversal)
+                    .Include(s => s.ApprovedByUser)
+                    .Include(s => s.CreditPayments)
+                    .Include(s => s.CreditAdjustments)
+                    .Include(s => s.CancellationRequests)
+                        .ThenInclude(r => r.RequestedByUser)
+                    .Include(s => s.CancellationRequests)
+                        .ThenInclude(r => r.ReviewedByUser)
+                    .AsQueryable(),
+                currentUserId);
+
+            if (validation.IsValid)
+            {
+                if (startDate.HasValue)
+                {
+                    query = query.Where(s => s.TransactionDate >= startDate.Value.Date);
+                }
+
+                if (endDate.HasValue)
+                {
+                    var endOfDay = endDate.Value.Date.AddDays(1).AddTicks(-1);
+                    query = query.Where(s => s.TransactionDate <= endOfDay);
+                }
+
+                if (hasPaymentMethod)
+                {
+                    var normalizedMethod = paymentMethod.Trim();
+                    query = query.Where(s => s.PaymentMethod == normalizedMethod);
+                }
+            }
+
+            var transcations = await query
                 .OrderByDescending(s => s.TransactionDate)
                 .ToListAsync();
 
@@ -268,6 +341,82 @@ namespace PrintTrack.Controllers
             ViewBag.ValidTotalSales = validTransactions.Sum(s => GetRealizedSaleAmount(s));
 
             return View("~/Views/Staff/TransactionHistory.cshtml", transcations);
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> TransactionHistoryPDF(DateTime? startDate, DateTime? endDate, string paymentMethod)
+        {
+            var currentUserId = 0;
+            if (!IsAdminOrOwner() && !TryGetCurrentUserId(out currentUserId))
+            {
+                return Forbid();
+            }
+
+            var hasPaymentMethod = !string.IsNullOrWhiteSpace(paymentMethod) &&
+                                   !paymentMethod.Trim().Equals("All", StringComparison.OrdinalIgnoreCase);
+
+            var validation = DateFilterValidator.Validate(
+                startDate,
+                endDate,
+                hasOtherFilterSelected: hasPaymentMethod,
+                requireAtLeastOneFilter: false);
+
+            if (!validation.IsValid)
+            {
+                return BadRequest(validation.GetCombinedMessage());
+            }
+
+            var query = ApplySalesOwnershipFilter(
+                _context.Sales
+                    .Include(s => s.ProcessedByUser)
+                    .Include(s => s.Reversal)
+                    .Include(s => s.ApprovedByUser)
+                    .Include(s => s.CreditPayments)
+                    .Include(s => s.CreditAdjustments)
+                    .Include(s => s.CancellationRequests)
+                    .AsQueryable(),
+                currentUserId);
+
+            if (startDate.HasValue)
+            {
+                query = query.Where(s => s.TransactionDate >= startDate.Value.Date);
+            }
+
+            if (endDate.HasValue)
+            {
+                var endOfDay = endDate.Value.Date.AddDays(1).AddTicks(-1);
+                query = query.Where(s => s.TransactionDate <= endOfDay);
+            }
+
+            if (hasPaymentMethod)
+            {
+                var normalizedMethod = paymentMethod.Trim();
+                query = query.Where(s => s.PaymentMethod == normalizedMethod);
+            }
+
+            var transactions = await query
+                .OrderByDescending(s => s.TransactionDate)
+                .ToListAsync();
+
+            var validTransactions = transactions.Where(s => !IsVoidedOrCancelled(s)).ToList();
+            ViewBag.ValidTransactionCount = validTransactions.Count;
+            ViewBag.ValidTotalSales = validTransactions.Sum(s => GetRealizedSaleAmount(s));
+
+            var viewModel = new SalesReportViewModel
+            {
+                Sales = transactions,
+                StartDate = startDate,
+                EndDate = endDate,
+                PaymentMethod = paymentMethod ?? ""
+            };
+
+            return new Rotativa.AspNetCore.ViewAsPdf("~/Views/Staff/TransactionHistoryPDF.cshtml", viewModel)
+            {
+                FileName = $"TransactionHistory_{DateTime.Now:yyyyMMdd}.pdf",
+                PageSize = Rotativa.AspNetCore.Options.Size.A4,
+                PageOrientation = Rotativa.AspNetCore.Options.Orientation.Landscape,
+                PageMargins = new Rotativa.AspNetCore.Options.Margins(10, 10, 10, 10)
+            };
         }
 
         [HttpPost]
@@ -425,6 +574,7 @@ namespace PrintTrack.Controllers
                     _context.Sales
                         .Include(s => s.SalesDetails)
                         .ThenInclude(sd => sd.Item)
+                        .Include(s => s.ProcessedByUser)
                         .Include(s => s.Reversal)
                             .ThenInclude(r => r!.ApprovedByUser)
                         .Include(s => s.ApprovedByUser)
@@ -444,6 +594,45 @@ namespace PrintTrack.Controllers
                 return NotFound();
             }
             return View("~/Views/Staff/TransactionDetails.cshtml", sale);
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> DownloadReceipt(int id)
+        {
+            var currentUserId = 0;
+            if (!IsAdminOrOwner() && !TryGetCurrentUserId(out currentUserId))
+            {
+                return Forbid();
+            }
+
+            if (id <= 0)
+            {
+                return NotFound();
+            }
+
+            var sale = await ApplySalesOwnershipFilter(
+                    _context.Sales
+                        .Include(s => s.SalesDetails)
+                        .ThenInclude(sd => sd.Item)
+                        .Include(s => s.ProcessedByUser)
+                        .Include(s => s.Reversal)
+                        .Include(s => s.CreditPayments)
+                        .Where(s => s.SaleID == id),
+                    currentUserId)
+                .FirstOrDefaultAsync();
+
+            if (sale == null)
+            {
+                return NotFound();
+            }
+
+            return new Rotativa.AspNetCore.ViewAsPdf("~/Views/Staff/TransactionReceiptPDF.cshtml", sale)
+            {
+                FileName = $"Receipt_Sale_{sale.SaleID}_{sale.TransactionDate:yyyyMMdd}.pdf",
+                PageSize = Rotativa.AspNetCore.Options.Size.A5,
+                PageOrientation = Rotativa.AspNetCore.Options.Orientation.Portrait,
+                PageMargins = new Rotativa.AspNetCore.Options.Margins(10, 10, 10, 10)
+            };
         }
 
 

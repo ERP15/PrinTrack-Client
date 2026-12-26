@@ -13,6 +13,10 @@ const PdfExportModule = (function () {
                     return;
                 }
 
+                if (form._dateFilterValidator && !form._dateFilterValidator.validate({ forExport: true })) {
+                    return;
+                }
+
                 const startInput = document.getElementById("startDate");
                 const endInput = document.getElementById("endDate");
                 const paymentMethodSelect = document.getElementById("paymentMethod");
@@ -53,6 +57,10 @@ const PdfExportModule = (function () {
                 const form = document.getElementById("filterForm");
                 if (!form) {
                     console.error("Filter form not found");
+                    return;
+                }
+
+                if (form._dateFilterValidator && !form._dateFilterValidator.validate({ forExport: true })) {
                     return;
                 }
 
