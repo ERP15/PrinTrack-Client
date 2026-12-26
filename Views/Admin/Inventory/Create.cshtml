@@ -1,0 +1,462 @@
+@model PrintTrack.Models.Inventory
+@using PrintTrack.Services
+@{
+    var selectedFormCategory = (ViewBag.SelectedFormCategory as string ?? "printing").ToLowerInvariant();
+    var isCategoryLocked = ViewBag.IsCategoryLocked is bool locked && locked;
+    var paperCategories = ViewBag.PaperCategories as IEnumerable<PrintTrack.Models.Category>
+        ?? Enumerable.Empty<PrintTrack.Models.Category>();
+    var paperTypeOptions = paperCategories
+        .Select(c => PaperVariantCatalog.NormalizeCategoryName(c.CategoryName))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .ToList();
+    if (paperTypeOptions.Count == 0)
+    {
+        paperTypeOptions = new List<string>
+        {
+            PaperVariantCatalog.BondPaper,
+            PaperVariantCatalog.CarbonlessPaper,
+            PaperVariantCatalog.CopyPaper70Gsm,
+            PaperVariantCatalog.Newsprint
+        };
+    }
+}
+
+<h2>Add Inventory Item</h2>
+
+@if (!isCategoryLocked)
+{
+    <ul class="nav nav-tabs mb-3" id="createCategoryTabs" role="tablist">
+        <li class="nav-item" role="presentation">
+            <button type="button" class="nav-link create-cat-tab @(selectedFormCategory == "printing" ? "active" : "")" data-category-mode="printing">
+                <i class="fa-solid fa-print me-1"></i> Printing
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button type="button" class="nav-link create-cat-tab @(selectedFormCategory == "photocopy" ? "active" : "")" data-category-mode="photocopy">
+                <i class="fa-solid fa-copy me-1"></i> Photocopy
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button type="button" class="nav-link create-cat-tab @(selectedFormCategory == "lamination" ? "active" : "")" data-category-mode="lamination">
+                <i class="fa-solid fa-layer-group me-1"></i> Lamination
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button type="button" class="nav-link create-cat-tab @(selectedFormCategory == "wholesale" ? "active" : "")" data-category-mode="wholesale">
+                <i class="fa-solid fa-boxes-stacked me-1"></i> Wholesale Printing Service
+            </button>
+        </li>
+    </ul>
+}
+
+<form asp-action="Create" method="post" id="inventoryForm" data-auto-name="true">
+    <div asp-validation-summary="ModelOnly" class="alert alert-danger"></div>
+
+    <input type="hidden" id="inventoryCategoryInput" name="inventoryCategory" value="@selectedFormCategory" />
+    <input type="hidden" name="isCategoryLockedFlag" value="@(isCategoryLocked ? "true" : "false")" />
+
+    <!-- 1. Item Name -->
+    <div class="mb-3" data-field="ItemName">
+        <label asp-for="ItemName">Item Name <span class="text-danger">*</span></label>
+        <input asp-for="ItemName" id="ItemName" class="form-control" placeholder="Enter item name" />
+        <span asp-validation-for="ItemName" class="text-danger"></span>
+    </div>
+
+    <!-- 2. Category (automatically set & not editable for all categories) -->
+    <div class="mb-3" id="lockedCategoryGroup">
+        <label for="lockedCategoryDisplay">Category</label>
+        <input type="text" id="lockedCategoryDisplay" class="form-control" readonly disabled />
+    </div>
+
+    <!-- 3. Type of Paper (Retail Products, Printing & Photocopy) -->
+    <div class="mb-3" id="paperTypeGroup" style="display: none;">
+        <label asp-for="PaperType">Type of Paper <span class="text-danger">*</span></label>
+        <select asp-for="PaperType" id="PaperType" class="form-control">
+            <option value="">-- Select Type of Paper --</option>
+            @foreach (var paperType in paperTypeOptions)
+            {
+                <option value="@paperType">@paperType</option>
+            }
+        </select>
+        <small class="form-text text-muted">
+            Select Type of Paper &rarr; Size &rarr; Layer / Color as applicable for the paper type.
+        </small>
+        <span asp-validation-for="PaperType" class="text-danger"></span>
+    </div>
+
+    <!-- 3a. Paper Size (Retail Products, Printing & Photocopy) -->
+    <div class="mb-3" id="paperSizeGroup" data-field="Size" style="display: none;">
+        <label for="PaperSizeSelect">Size <span class="text-danger">*</span></label>
+        <select name="Size" id="PaperSizeSelect" class="form-control" data-initial-value="@(Model?.Size ?? "")">
+            <option value="">-- Select Size --</option>
+        </select>
+        <span asp-validation-for="Size" class="text-danger"></span>
+    </div>
+
+    <!-- 3b. Layer (Retail Products, Printing & Photocopy - Carbonless Paper only) -->
+    <div class="mb-3" id="layerDiv" style="display: none;">
+        <label asp-for="Layer">Layer <span class="text-danger">*</span></label>
+        <select asp-for="Layer" id="LayerSelect" class="form-control" data-initial-value="@(Model?.Layer ?? "")">
+            <option value="">-- Select Layer --</option>
+        </select>
+        <span asp-validation-for="Layer" class="text-danger"></span>
+    </div>
+
+    <!-- 3c. Color (Retail Products, Printing & Photocopy - Bond / Carbonless Paper) -->
+    <div class="mb-3" data-field="Color" style="display: none;">
+        <label asp-for="Color">Color <span class="text-danger">*</span></label>
+        <select asp-for="Color" id="Color" class="form-control" data-initial-value="@(Model?.Color ?? "")">
+            <option value="">-- Select Color --</option>
+        </select>
+        <span asp-validation-for="Color" class="text-danger"></span>
+    </div>
+
+    <!-- 4. Size (Lamination) -->
+    <div class="mb-3" id="laminationSizeGroup" style="display: none;">
+        <label for="LaminationSizeSelect">Size <span class="text-danger">*</span></label>
+        <select name="Size" id="LaminationSizeSelect" class="form-control" data-initial-value="@(Model?.Size ?? "")">
+            <option value="">-- Select Size --</option>
+            <option value="ID Size" selected="@(string.Equals(Model?.Size, "ID Size", StringComparison.OrdinalIgnoreCase) ? "selected" : null)">ID Size</option>
+            <option value="A4" selected="@(string.Equals(Model?.Size, "A4", StringComparison.OrdinalIgnoreCase) ? "selected" : null)">A4</option>
+            <option value="Roll" selected="@(string.Equals(Model?.Size, "Roll", StringComparison.OrdinalIgnoreCase) ? "selected" : null)">Roll</option>
+        </select>
+        <span asp-validation-for="Size" class="text-danger"></span>
+    </div>
+
+    <!-- Quantity -->
+    <div class="mb-3" data-field="Quantity">
+        <label asp-for="Quantity">Quantity <span class="text-danger">*</span></label>
+        <input asp-for="Quantity" class="form-control" type="number" min="0" />
+        <span asp-validation-for="Quantity" class="text-danger"></span>
+    </div>
+
+    <!-- Unit (Retail Products only - Pack only) -->
+    <div class="mb-3" data-field="Unit" id="unitGroup" style="display: none;">
+        <label asp-for="Unit">Unit <span class="text-danger">*</span></label>
+        <select asp-for="Unit" id="Unit" class="form-control">
+            <option value="Pack" selected>Pack</option>
+        </select>
+        <span asp-validation-for="Unit" class="text-danger"></span>
+    </div>
+
+    <!-- Unit Price / Unit Price per Piece -->
+    <div class="mb-3" data-field="UnitPrice">
+        <label asp-for="UnitPrice" id="unitPriceLabel">Unit Price <span class="text-danger">*</span></label>
+        <input asp-for="UnitPrice" class="form-control" type="number" min="0.01" step="0.01" />
+        <span asp-validation-for="UnitPrice" class="text-danger"></span>
+    </div>
+
+    <!-- Reorder Level -->
+    <div class="mb-3" data-field="ReorderLevel">
+        <label for="ReorderLevelInput">
+            Reorder Level <small class="text-muted">(Optional)</small>
+        </label>
+        <input id="ReorderLevelInput"
+               name="ReorderLevel"
+               class="form-control"
+               type="number"
+               min="0"
+               step="1"
+               placeholder="Leave empty for auto-calculation (20% of quantity)" />
+        <small class="form-text text-muted">
+            <strong>Leave empty</strong> to automatically set reorder level to 20% of quantity.<br />
+            <strong>Or enter a custom value</strong> if you want to manually set a specific reorder level.
+        </small>
+    </div>
+
+    <!-- Form Actions -->
+    <div class="mt-4 d-flex gap-2">
+        <button type="submit" class="btn btn-success">
+            <i class="fa-solid fa-floppy-disk me-1"></i> Save
+        </button>
+        <a asp-action="InventoryItems" asp-route-tab="@(isCategoryLocked ? selectedFormCategory : "all")" class="btn btn-secondary">
+            <i class="fa-solid fa-xmark me-1"></i> Cancel
+        </a>
+    </div>
+</form>
+
+@section Scripts {
+    @{
+        await Html.RenderPartialAsync("_ValidationScriptsPartial");
+    }
+
+    <script>
+        window.paperVariantCatalog = @Html.Raw(Json.Serialize(ViewBag.PaperVariantCatalog ?? new Dictionary<string, object>()));
+
+        (function () {
+            'use strict';
+
+            var CATEGORY_LABELS = {
+                printing: 'Printing',
+                photocopy: 'Photocopy',
+                lamination: 'Lamination',
+                wholesale: 'Wholesale Printing Service'
+            };
+
+            var catalog = window.paperVariantCatalog || {};
+            var form = document.getElementById('inventoryForm');
+            var hiddenCategoryInput = document.getElementById('inventoryCategoryInput');
+            var lockedCategoryDisplay = document.getElementById('lockedCategoryDisplay');
+            var categoryTabs = Array.from(document.querySelectorAll('.create-cat-tab'));
+
+            var paperTypeGroup = document.getElementById('paperTypeGroup');
+            var paperTypeSelect = document.getElementById('PaperType');
+            var paperSizeGroup = document.getElementById('paperSizeGroup');
+            var paperSizeSelect = document.getElementById('PaperSizeSelect');
+            var layerContainer = document.getElementById('layerDiv');
+            var layerSelect = document.getElementById('LayerSelect');
+            var colorContainer = document.querySelector('[data-field="Color"]');
+            var colorSelect = document.getElementById('Color');
+
+            var laminationSizeGroup = document.getElementById('laminationSizeGroup');
+            var laminationSizeSelect = document.getElementById('LaminationSizeSelect');
+
+            var unitGroup = document.getElementById('unitGroup');
+            var unitSelect = document.getElementById('Unit');
+            var unitPriceLabel = document.getElementById('unitPriceLabel');
+            var itemNameInput = document.getElementById('ItemName');
+
+            var userEditedItemName = Boolean(itemNameInput && itemNameInput.value.trim().length > 0);
+            if (itemNameInput) {
+                itemNameInput.addEventListener('input', function () {
+                    userEditedItemName = itemNameInput.value.trim().length > 0;
+                });
+            }
+
+            function normalizePaperName(name) {
+                var trimmed = (name || '').trim();
+                var lower = trimmed.toLowerCase();
+                if (lower === 'copy paper' || lower === 'copy paper - 70 gsm' || lower === 'copy paper \u2013 70 gsm') {
+                    return 'Copy Paper \u2013 70 GSM';
+                }
+                return trimmed;
+            }
+
+            function getPaperRule(name) {
+                var normalized = normalizePaperName(name);
+                if (!normalized) return null;
+                return catalog[normalized] || catalog[name] || null;
+            }
+
+            function setContainerVisible(container, fieldEl, visible, required) {
+                if (!container) return;
+                container.style.display = visible ? 'block' : 'none';
+                if (fieldEl) {
+                    fieldEl.disabled = !visible;
+                    fieldEl.required = Boolean(visible && required);
+                    if (!visible) {
+                        fieldEl.value = '';
+                    }
+                }
+            }
+
+            function populateSelect(selectEl, placeholder, options, selectedValue) {
+                if (!selectEl) return;
+                selectEl.innerHTML = '';
+
+                var defaultOpt = document.createElement('option');
+                defaultOpt.value = '';
+                defaultOpt.textContent = placeholder;
+                selectEl.appendChild(defaultOpt);
+
+                (options || []).forEach(function (val) {
+                    var opt = document.createElement('option');
+                    opt.value = val;
+                    opt.textContent = val;
+                    if (selectedValue && selectedValue.toLowerCase() === String(val).toLowerCase()) {
+                        opt.selected = true;
+                    }
+                    selectEl.appendChild(opt);
+                });
+            }
+
+            function getSelectedPaperName() {
+                if (!paperTypeSelect || paperTypeSelect.disabled || !paperTypeSelect.value) {
+                    return '';
+                }
+                return paperTypeSelect.value.trim();
+            }
+
+            function getAllowedColors(rule, selectedLayer) {
+                if (!rule) return [];
+                if (rule.layerColors && Object.keys(rule.layerColors).length > 0) {
+                    if (!selectedLayer) return [];
+                    var key = Object.keys(rule.layerColors).find(function (k) {
+                        return k.toLowerCase() === selectedLayer.toLowerCase();
+                    });
+                    return key ? rule.layerColors[key] : [];
+                }
+                return rule.colors || [];
+            }
+
+            function updateSuggestedItemName() {
+                var mode = hiddenCategoryInput ? hiddenCategoryInput.value : 'printing';
+                if ((mode !== 'printing' && mode !== 'photocopy' && mode !== 'wholesale') || userEditedItemName || !itemNameInput) {
+                    return;
+                }
+
+                var paperName = normalizePaperName(getSelectedPaperName());
+                if (!paperName) return;
+
+                var parts = [paperName];
+                if (paperSizeSelect && !paperSizeSelect.disabled && paperSizeSelect.value) parts.push(paperSizeSelect.value);
+                if (layerSelect && !layerSelect.disabled && layerSelect.value) parts.push(layerSelect.value);
+                if (colorSelect && !colorSelect.disabled && colorSelect.value) parts.push(colorSelect.value);
+                itemNameInput.value = parts.join(' - ');
+            }
+
+            function updateColorOptions(rule, preferredColor) {
+                if (!rule || !rule.requiresColor) {
+                    setContainerVisible(colorContainer, colorSelect, false, false);
+                    return;
+                }
+
+                if (rule.requiresLayer) {
+                    var selectedLayer = layerSelect ? layerSelect.value : '';
+                    var allowedColors = getAllowedColors(rule, selectedLayer);
+
+                    if (!selectedLayer) {
+                        populateSelect(colorSelect, '-- Select Layer First --', [], '');
+                        setContainerVisible(colorContainer, colorSelect, true, true);
+                        if (colorSelect) colorSelect.disabled = true;
+                        return;
+                    }
+
+                    var targetColor = preferredColor || (colorSelect ? colorSelect.value : '');
+                    if (allowedColors.length === 1 && !targetColor) targetColor = allowedColors[0];
+                    populateSelect(colorSelect, '-- Select Color --', allowedColors, targetColor);
+                    setContainerVisible(colorContainer, colorSelect, true, true);
+                    if (allowedColors.length === 1 && colorSelect) colorSelect.value = allowedColors[0];
+                } else {
+                    var directColor = preferredColor || (colorSelect ? colorSelect.value : '');
+                    populateSelect(colorSelect, '-- Select Color --', rule.colors || [], directColor);
+                    setContainerVisible(colorContainer, colorSelect, true, true);
+                }
+            }
+
+            function updatePaperVariantFields(useInitialValues) {
+                var paperName = getSelectedPaperName();
+                var rule = getPaperRule(paperName);
+
+                var preferredSize = useInitialValues && paperSizeSelect ? (paperSizeSelect.dataset.initialValue || paperSizeSelect.value) : (paperSizeSelect ? paperSizeSelect.value : '');
+                var preferredLayer = useInitialValues && layerSelect ? (layerSelect.dataset.initialValue || layerSelect.value) : (layerSelect ? layerSelect.value : '');
+                var preferredColor = useInitialValues && colorSelect ? (colorSelect.dataset.initialValue || colorSelect.value) : (colorSelect ? colorSelect.value : '');
+
+                if (!paperName || !rule) {
+                    setContainerVisible(paperSizeGroup, paperSizeSelect, false, false);
+                    setContainerVisible(layerContainer, layerSelect, false, false);
+                    setContainerVisible(colorContainer, colorSelect, false, false);
+                    return;
+                }
+
+                if (rule.requiresSize) {
+                    populateSelect(paperSizeSelect, '-- Select Size --', rule.sizes, preferredSize);
+                    setContainerVisible(paperSizeGroup, paperSizeSelect, true, true);
+                } else {
+                    setContainerVisible(paperSizeGroup, paperSizeSelect, false, false);
+                }
+
+                if (rule.requiresLayer) {
+                    populateSelect(layerSelect, '-- Select Layer --', rule.layers, preferredLayer);
+                    setContainerVisible(layerContainer, layerSelect, true, true);
+                } else {
+                    setContainerVisible(layerContainer, layerSelect, false, false);
+                }
+
+                updateColorOptions(rule, preferredColor);
+                updateSuggestedItemName();
+            }
+
+            function applyFormCategory(mode, useInitialValues) {
+                mode = (mode || 'printing').toLowerCase();
+                if (!CATEGORY_LABELS[mode]) mode = 'printing';
+
+                if (hiddenCategoryInput) hiddenCategoryInput.value = mode;
+                if (lockedCategoryDisplay) lockedCategoryDisplay.value = CATEGORY_LABELS[mode];
+
+                categoryTabs.forEach(function (tab) {
+                    tab.classList.toggle('active', tab.dataset.categoryMode === mode);
+                });
+
+                var isWholesale = (mode === 'wholesale');
+                var isPaperService = (mode === 'printing' || mode === 'photocopy');
+                var usesPaperTypeFields = (isWholesale || isPaperService);
+                var isLamination = (mode === 'lamination');
+
+                // Type of Paper + paper variant fields (Wholesale Printing Service, Printing & Photocopy)
+                setContainerVisible(paperTypeGroup, paperTypeSelect, usesPaperTypeFields, usesPaperTypeFields);
+                if (usesPaperTypeFields) {
+                    updatePaperVariantFields(useInitialValues);
+                } else {
+                    setContainerVisible(paperSizeGroup, paperSizeSelect, false, false);
+                    setContainerVisible(layerContainer, layerSelect, false, false);
+                    setContainerVisible(colorContainer, colorSelect, false, false);
+                }
+
+                // Size field for Lamination
+                setContainerVisible(laminationSizeGroup, laminationSizeSelect, isLamination, isLamination);
+                if (isLamination && useInitialValues && laminationSizeSelect && laminationSizeSelect.dataset.initialValue) {
+                    laminationSizeSelect.value = laminationSizeSelect.dataset.initialValue;
+                }
+
+                // Unit field: Wholesale Printing Service ONLY (Pack only)
+                setContainerVisible(unitGroup, unitSelect, isWholesale, isWholesale);
+                if (isWholesale && unitSelect) {
+                    unitSelect.value = 'Pack';
+                }
+
+                // Unit Price vs Unit Price per Piece
+                if (unitPriceLabel) {
+                    unitPriceLabel.innerHTML = (isPaperService || isLamination)
+                        ? 'Unit Price per Piece <span class="text-danger">*</span>'
+                        : 'Unit Price <span class="text-danger">*</span>';
+                }
+            }
+
+            categoryTabs.forEach(function (tab) {
+                tab.addEventListener('click', function () {
+                    applyFormCategory(this.dataset.categoryMode, false);
+                });
+            });
+
+            if (paperTypeSelect) {
+                paperTypeSelect.addEventListener('change', function () {
+                    if (paperSizeSelect) paperSizeSelect.value = '';
+                    if (layerSelect) layerSelect.value = '';
+                    if (colorSelect) colorSelect.value = '';
+                    updatePaperVariantFields(false);
+                });
+            }
+
+            if (paperSizeSelect) {
+                paperSizeSelect.addEventListener('change', updateSuggestedItemName);
+            }
+
+            if (layerSelect) {
+                layerSelect.addEventListener('change', function () {
+                    updateColorOptions(getPaperRule(getSelectedPaperName()), '');
+                    updateSuggestedItemName();
+                });
+            }
+
+            if (colorSelect) {
+                colorSelect.addEventListener('change', updateSuggestedItemName);
+            }
+
+            if (form) {
+                form.addEventListener('submit', function () {
+                    [paperTypeGroup, paperSizeGroup, layerContainer, colorContainer, laminationSizeGroup, unitGroup].forEach(function (container) {
+                        if (container && container.style.display === 'none') {
+                            container.querySelectorAll('input, select').forEach(function (el) {
+                                el.value = '';
+                                el.disabled = true;
+                            });
+                        }
+                    });
+                });
+            }
+
+            applyFormCategory(hiddenCategoryInput ? hiddenCategoryInput.value : 'printing', true);
+        }());
+    </script>
+}

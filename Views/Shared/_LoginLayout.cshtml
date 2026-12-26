@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - PrintTrack</title>
+    <link rel="icon" type="image/x-icon" href="~/PrinTrack.ico" asp-append-version="true" />
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"/>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/PrintTrack.styles.css" asp-append-version="true" />
+</head>
+<body class="login-layout">
+    <!-- Full-screen background -->
+    <div class="login-bg-wrapper">
+        <img src="~/Images/login-bg.jpg" alt="" class="login-bg-image" />
+        <div class="login-bg-overlay"></div>
+    </div>
+
+    <!-- Two floating cards -->
+    <div class="login-container">
+        <div class="login-cards-wrapper">
+            <!-- Left Card: Branding -->
+            <div class="login-card login-card-branding">
+                <div class="branding-content">
+                    <div class="branding-icon">
+                        <img src="~/Images/PrinTrack.png" alt="PrintTrack Logo" class="branding-logo" />
+                    </div>
+                    <h1 class="branding-title">PrintTrack</h1>
+                    <p class="branding-subtitle">PrintWeaver's Sales and Inventory Management System</p>
+                    <div class="branding-divider"></div>
+                    <p class="branding-tagline">
+                        <i class="fa-solid fa-print"></i>
+                        Track your prints. Manage your sales. Grow your business.
+                    </p>
+                </div>
+            </div>
+
+            <!-- Right Card: Login Form -->
+            <div class="login-card login-card-form">
+                @RenderBody()
+            </div>
+        </div>
+    </div>
+
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

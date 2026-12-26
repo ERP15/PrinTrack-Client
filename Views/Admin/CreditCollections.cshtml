@@ -1,0 +1,363 @@
+@model List<CreditSaleDto>
+@{
+    ViewData["Title"] = "Credit Collections";
+    string activeTab = ViewBag.ActiveTab ?? "unpaid";
+    var overdueItems = Model.Where(x => x.DaysOverdue.HasValue && x.DaysOverdue.Value > 0).ToList();
+    var upcomingItems = Model.Where(x => x.DaysUntilDue.HasValue && x.DaysUntilDue.Value > 0).ToList();
+}
+@Html.AntiForgeryToken()
+
+<div class="container-fluid mt-4">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold">
+                <i class="fa-solid fa-credit-card" style="color:#3B82F6"></i>
+                Credit Collections Management
+            </h2>
+            <p class="text-muted">
+                Manage and update credit sale payment statuses.
+            </p>
+        </div>
+    </div>
+
+    <!-- Summary Cards -->
+    <div class="row mt-4">
+        <div class="col-md-3">
+            <div class="stat-card">
+                <div class="stat-icon"><i class="fa-solid fa-credit-card"></i></div>
+                <div class="stat-number" id="creditCollectionsTotalCreditSales">₱@Model.Sum(x => x.TotalAmount).ToString("N2")</div>
+                <div class="stat-label">Total Credit Sales</div>
+            </div>
+        </div>
+
+        <div class="col-md-3">
+            <div class="stat-card warning">
+                <div class="stat-icon"><i class="fa-solid fa-clock"></i></div>
+                <div class="stat-number">@Model.Count(x => x.PaymentStatus == "Unpaid")</div>
+                <div class="stat-label">Unpaid</div>
+            </div>
+        </div>
+
+        <div class="col-md-3">
+            <div class="stat-card success">
+                <div class="stat-icon"><i class="fa-solid fa-hourglass-half"></i></div>
+                <div class="stat-number">@Model.Count(x => x.PaymentStatus == "Partial")</div>
+                <div class="stat-label">Partial</div>
+            </div>
+        </div>
+
+        <div class="col-md-3">
+            <div class="stat-card">
+                <div class="stat-icon"><i class="fa-solid fa-check-circle"></i></div>
+                <div class="stat-number">@Model.Count(x => x.PaymentStatus == "Paid")</div>
+                <div class="stat-label">Paid</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tabs for Different Status Sections -->
+    <ul class="nav nav-tabs mb-4" role="tablist">
+        <li class="nav-item" role="presentation">
+            <button class="nav-link @(activeTab == "unpaid" ? "active" : "")" id="unpaid-tab" data-bs-toggle="tab" data-bs-target="#unpaid" type="button" role="tab">
+                <i class="fa-solid fa-exclamation-circle me-2" style="color:#1E3A5F"></i>
+                Unpaid (<span id="unpaidCount">@Model.Count(x => x.PaymentStatus == "Unpaid")</span>)
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link @(activeTab == "partial" ? "active" : "")" id="partial-tab" data-bs-toggle="tab" data-bs-target="#partial" type="button" role="tab">
+                <i class="fa-solid fa-hourglass-half me-2" style="color:#2C5282"></i>
+                Partial (<span id="partialCount">@Model.Count(x => x.PaymentStatus == "Partial")</span>)
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link @(activeTab == "paid" ? "active" : "")" id="paid-tab" data-bs-toggle="tab" data-bs-target="#paid" type="button" role="tab">
+                <i class="fa-solid fa-check-circle me-2" style="color:#3B82F6"></i>
+                Paid (<span id="paidCount">@Model.Count(x => x.PaymentStatus == "Paid")</span>)
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link @(activeTab == "overdue" ? "active" : "")" id="overdue-tab" data-bs-toggle="tab" data-bs-target="#overdue" type="button" role="tab">
+                <i class="fa-solid fa-triangle-exclamation me-2" style="color:#1E3A5F"></i>
+                Overdue (<span id="overdueCount">@Model.Count(x => x.DaysOverdue.HasValue && x.DaysOverdue > 0 && x.PaymentStatus != "Paid")</span>)
+            </button>
+        </li>
+    </ul>
+
+    <!-- Tab Content -->
+    <div class="tab-content">
+        <!-- Unpaid Tab -->
+        <div class="tab-pane fade @(activeTab == "unpaid" ? "show active" : "")" id="unpaid" role="tabpanel">
+            @{
+                var unpaidSales = Model.Where(x => x.PaymentStatus == "Unpaid").ToList();
+            }
+            @if (unpaidSales.Count > 0)
+            {
+                <div class="card shadow-sm">
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle">
+                                <thead class="dash-thead">
+                                    <tr>
+                                        <th>Sale ID</th>
+                                        <th>Client Name</th>
+                                        <th>Amount</th>
+                                        <th>Transaction Date</th>
+                                        <th>Due Date</th>
+                                        <th>Status</th>
+                                        <th>Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var sale in unpaidSales)
+                                    {
+                                        <tr>
+                                            <td><strong>#@sale.SaleID</strong></td>
+                                            <td>@sale.ClientName</td>
+                                            <td>₱@sale.TotalAmount.ToString("F2")</td>
+                                            <td>@sale.TransactionDate.ToString("MMM dd, yyyy")</td>
+                                            <td>
+                                                @if (sale.DaysOverdue.HasValue && sale.DaysOverdue > 0)
+                                                {
+                                                    <span class="badge bg-danger">@sale.DueDate?.ToString("MMM dd, yyyy") (OVERDUE)</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="badge bg-warning">@sale.DueDate?.ToString("MMM dd, yyyy")</span>
+                                                }
+                                            </td>
+                                            <td>
+                                                <span class="badge bg-danger">@sale.PaymentStatus</span>
+                                            </td>
+                                            <td>
+                                                <div class="d-flex gap-1">
+                                                    <button type="button" class="btn btn-sm btn-warning updateStatus" data-sale-id="@sale.SaleID" data-status="Partial" data-balance="@sale.RemainingBalance.ToString("F2")">
+                                                        <i class="fa-solid fa-hourglass-half"></i>
+                                                        Partial
+                                                    </button>
+                                                    <button type="button" class="btn btn-sm btn-success updateStatus" data-sale-id="@sale.SaleID" data-status="Paid" data-balance="@sale.RemainingBalance.ToString("F2")">
+                                                        <i class="fa-solid fa-check"></i>
+                                                        Paid
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="alert alert-info">
+                    <i class="fa-solid fa-circle-info me-2"></i>
+                    No unpaid credit sales at the moment.
+                </div>
+            }
+        </div>
+
+        <!-- Partial Tab -->
+        <div class="tab-pane fade @(activeTab == "partial" ? "show active" : "")" id="partial" role="tabpanel">
+            @{
+                var partialSales = Model.Where(x => x.PaymentStatus == "Partial").ToList();
+            }
+            @if (partialSales.Count > 0)
+            {
+                <div class="card shadow-sm">
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle">
+                                <thead class="dash-thead">
+                                    <tr>
+                                        <th>Sale ID</th>
+                                        <th>Client Name</th>
+                                        <th>Total Amount</th>
+                                        <th>Paid (Partial)</th>
+                                        <th>Remaining Balance</th>
+                                        <th>Transaction Date</th>
+                                        <th>Due Date</th>
+                                        <th>Status</th>
+                                        <th>Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var sale in partialSales)
+                                    {
+                                        <tr>
+                                            <td><strong>#@sale.SaleID</strong></td>
+                                            <td>@sale.ClientName</td>
+                                            <td>₱@sale.TotalAmount.ToString("N2")</td>
+                                            <td class="text-success fw-semibold">₱@sale.AmountPaid.ToString("N2")</td>
+                                            <td class="text-danger fw-bold">₱@sale.RemainingBalance.ToString("N2")</td>
+                                            <td>@sale.TransactionDate.ToString("MMM dd, yyyy")</td>
+                                            <td>
+                                                @if (sale.DaysOverdue.HasValue && sale.DaysOverdue > 0)
+                                                {
+                                                    <span class="badge bg-danger">@sale.DueDate?.ToString("MMM dd, yyyy") (OVERDUE)</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="badge bg-warning">@sale.DueDate?.ToString("MMM dd, yyyy")</span>
+                                                }
+                                            </td>
+                                            <td>
+                                                <span class="badge bg-warning text-dark">@sale.PaymentStatus</span>
+                                            </td>
+                                            <td>
+                                                <div class="d-flex gap-1">
+                                                    <button type="button" class="btn btn-sm btn-warning updateStatus" data-sale-id="@sale.SaleID" data-status="Partial" data-balance="@sale.RemainingBalance.ToString("F2")">
+                                                        <i class="fa-solid fa-plus"></i>
+                                                        Add Partial
+                                                    </button>
+                                                    <button type="button" class="btn btn-sm btn-success updateStatus" data-sale-id="@sale.SaleID" data-status="Paid" data-balance="@sale.RemainingBalance.ToString("F2")">
+                                                        <i class="fa-solid fa-check"></i>
+                                                        Mark as Paid
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="alert alert-info">
+                    <i class="fa-solid fa-circle-info me-2"></i>
+                    No partial credit sales at the moment.
+                </div>
+            }
+        </div>
+
+        <!-- Paid Tab -->
+        <div class="tab-pane fade @(activeTab == "paid" ? "show active" : "")" id="paid" role="tabpanel">
+            @{
+                var paidSales = Model.Where(x => x.PaymentStatus == "Paid").ToList();
+            }
+            @if (paidSales.Count > 0)
+            {
+                <div class="card shadow-sm">
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle">
+                                <thead class="dash-thead">
+                                    <tr>
+                                        <th>Sale ID</th>
+                                        <th>Client Name</th>
+                                        <th>Amount</th>
+                                        <th>Transaction Date</th>
+                                        <th>Due Date</th>
+                                        <th>Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var sale in paidSales)
+                                    {
+                                        <tr>
+                                            <td><strong>#@sale.SaleID</strong></td>
+                                            <td>@sale.ClientName</td>
+                                            <td>₱@sale.TotalAmount.ToString("F2")</td>
+                                            <td>@sale.TransactionDate.ToString("MMM dd, yyyy")</td>
+                                            <td>
+                                                @if (sale.DaysOverdue.HasValue && sale.DaysOverdue > 0)
+                                                {
+                                                    <span class="badge bg-danger">@sale.DueDate?.ToString("MMM dd, yyyy") (OVERDUE)</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="badge bg-warning">@sale.DueDate?.ToString("MMM dd, yyyy")</span>
+                                                }
+                                            </td>
+                                            <td>
+                                                <span class="badge bg-success">@sale.PaymentStatus</span>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="alert alert-info">
+                    <i class="fa-solid fa-circle-info me-2"></i>
+                    No paid credit sales at the moment.
+                </div>
+            }
+        </div>
+
+        <!-- Overdue Tab -->
+        <div class="tab-pane fade @(activeTab == "overdue" ? "show active" : "")" id="overdue" role="tabpanel">
+            @{
+                var overdueSales = Model.Where(x => x.DaysOverdue.HasValue && x.DaysOverdue > 0 && x.PaymentStatus != "Paid").ToList();
+            }
+            @if (overdueSales.Count > 0)
+            {
+                <div class="card shadow-sm">
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle">
+                                <thead class="dash-thead">
+                                    <tr>
+                                        <th>Sale ID</th>
+                                        <th>Client Name</th>
+                                        <th>Total Amount</th>
+                                        <th>Paid (Partial)</th>
+                                        <th>Remaining Balance</th>
+                                        <th>Transaction Date</th>
+                                        <th>Due Date</th>
+                                        <th>Status</th>
+                                        <th>Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var sale in overdueSales)
+                                    {
+                                        <tr>
+                                            <td><strong>#@sale.SaleID</strong></td>
+                                            <td>@sale.ClientName</td>
+                                            <td>₱@sale.TotalAmount.ToString("N2")</td>
+                                            <td class="text-success fw-semibold">₱@sale.AmountPaid.ToString("N2")</td>
+                                            <td class="text-danger fw-bold">₱@sale.RemainingBalance.ToString("N2")</td>
+                                            <td>@sale.TransactionDate.ToString("MMM dd, yyyy")</td>
+                                            <td>@sale.DueDate?.ToString("MMM dd, yyyy")</td>
+                                            <td>
+                                                <span class="badge bg-danger">@sale.PaymentStatus</span>
+                                            </td>
+                                            <td>
+                                                <div class="d-flex gap-1">
+                                                    <button type="button" class="btn btn-sm btn-warning updateStatus" data-sale-id="@sale.SaleID" data-status="Partial" data-balance="@sale.RemainingBalance.ToString("F2")">
+                                                        <i class="fa-solid fa-hourglass-half"></i>
+                                                        @(sale.PaymentStatus == "Partial" ? "Add Partial" : "Mark as Partial")
+                                                    </button>
+                                                    <button type="button" class="btn btn-sm btn-success updateStatus" data-sale-id="@sale.SaleID" data-status="Paid" data-balance="@sale.RemainingBalance.ToString("F2")">
+                                                        <i class="fa-solid fa-check"></i>
+                                                        Mark as Paid
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="alert alert-info">
+                    <i class="fa-solid fa-circle-info me-2"></i>
+                    No overdue credit sales at the moment.
+                </div>
+            }
+        </div>
+    </div>
+</div>

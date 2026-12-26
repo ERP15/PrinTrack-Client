@@ -1,0 +1,19 @@
+﻿{
+  "Logging": {
+    "LogLevel": {
+      "Default": "Information",
+      "Microsoft.AspNetCore": "Warning"
+    }
+  },
+  "AllowedHosts": "*",
+  "ConnectionStrings": {
+    "DefaultConnection": "Server=localhost;port=3306;Database=CHANGE_ME;User=CHANGE_ME;Password=CHANGE_ME;"
+  }
+  //"EmailSettings": {
+  //  "From": "gomugomunomi1504@gmail.com",
+  //  "SmtpServer": "smtp.gmail.com",
+  //  "Port": 587,
+  //  "Username": "gomugomunomi1504@gmail.com",
+  //  "Password": "ptof plri rakd wzth"
+  //}
+}

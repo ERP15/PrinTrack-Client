@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - PrintTrack</title>
+    <link rel="icon" type="image/x-icon" href="~/PrinTrack.ico" asp-append-version="true" />
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/PrintTrack.styles.css" asp-append-version="true" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+</head>
+
+<body class="site-layout">
+    <div class="wrapper">
+        <!--Sidebar-->
+        <aside id="sidebar">
+            <div class="sidebar-logo">
+                <div class="logo-icon">
+                    <img src="~/Images/PrinTrack.png" alt="PrintWeaver Logo" class="branding-logo" />
+                </div>
+                <div class="logo-text">
+                    <h4>PrintTrack</h4>
+                </div>
+            </div>
+
+            <ul class="sidebar-nav">
+                @if (User.IsInRole("Admin") || User.IsInRole("Owner"))
+                {
+                    <li>
+                        <a asp-controller="Admin" asp-action="Dashboard" class="nav-link @(ViewContext.RouteData.Values["Action"]?.ToString() == "Dashboard" ? "active" : "")" data-tooltip="Dashboard">
+                            <i class="fa-solid fa-gauge-high"></i>
+                            <span>Dashboard</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a asp-controller="Inventory" asp-action="InventoryItems" class="nav-link @(ViewContext.RouteData.Values["Action"]?.ToString() == "InventoryItems" ? "active" : "")" data-tooltip="Inventory">
+                            <i class="fa-solid fa-boxes-stacked"></i>
+                            <span>Inventory</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a asp-controller="Analytics" asp-action="AnalyticDashboard" class="nav-link @(ViewContext.RouteData.Values["Action"]?.ToString() == "AnalyticDashboard" ? "active" : "")" data-tooltip="Analytics">
+                            <i class="fa-solid fa-chart-line"></i>
+                            <span>Analytics</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a asp-controller="Admin" asp-action="InventoryReports" class="nav-link @(ViewContext.RouteData.Values["Action"]?.ToString() == "InventoryReports" ? "active" : "")" data-tooltip="Inventory Reports">
+                            <i class="fa-solid fa-file-lines"></i>
+                            <span>Inventory Reports</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a asp-controller="Admin" asp-action="SalesReports" class="nav-link @(ViewContext.RouteData.Values["Action"]?.ToString() == "SalesReports" ? "active" : "")" data-tooltip="Sales Reports">
+                            <i class="fa-solid fa-receipt"></i>
+                            <span>Sales Reports</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a asp-controller="Admin" asp-action="User_Management" class="nav-link @(ViewContext.RouteData.Values["Action"]?.ToString() == "User_Management" ? "active" : "")" data-tooltip="User Management">
+                            <i class="fa-solid fa-users"></i>
+                            <span>User Management</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a asp-controller="CreditCollections" asp-action="Index" class="nav-link @(ViewContext.RouteData.Values["Controller"]?.ToString() == "CreditCollections" ? "active" : "")" data-tooltip="Credit Collections">
+                            <i class="fa-solid fa-credit-card"></i>
+                            <span>Credit Collections</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a asp-controller="Admin" asp-action="AuditLogs" class="nav-link @(ViewContext.RouteData.Values["Action"]?.ToString() == "AuditLogs" ? "active" : "")" data-tooltip="Audit Logs">
+                            <i class="fa-solid fa-shield-halved"></i>
+                            <span>Audit Logs</span>
+                        </a>
+                    </li>
+                }
+
+                @if (User.IsInRole("Staff"))
+                {
+                    <li>
+                        <a asp-controller="Staff" asp-action="Sales" class="nav-link @(ViewContext.RouteData.Values["Action"]?.ToString() == "Sales" ? "active" : "")" data-tooltip="Sales">
+                            <i class="fa-solid fa-cash-register"></i>
+                            <span>Sales</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a asp-controller="Staff" asp-action="StaffSalesReport" class="nav-link @(ViewContext.RouteData.Values["Action"]?.ToString() == "StaffSalesReport" ? "active" : "")" data-tooltip="Sales Reports">
+                            <i class="fa-solid fa-file-invoice-dollar"></i>
+                            <span>Sales Reports</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a asp-controller="Staff" asp-action="TransactionHistory" class="nav-link @(ViewContext.RouteData.Values["Action"]?.ToString() == "TransactionHistory" ? "active" : "")" data-tooltip="Transaction History">
+                            <i class="fa-solid fa-clock-rotate-left"></i>
+                            <span>Transaction History</span>
+                        </a>
+                    </li>
+                }
+            </ul>
+
+            <div class="sidebar-footer">
+                <div class="user-avatar-wrap">
+                    <div class="user-avatar" data-tooltip="@((User.IsInRole("Admin") || User.IsInRole("Owner")) ? (User.IsInRole("Owner") ? "Owner" : "Administrator") : "Staff Account")">
+                        <i class="fa-solid fa-circle-user"></i>
+                    </div>
+                    <div class="user-info">
+                        <div class="user-role">
+                            <i class="fa-solid fa-circle-check text-success"></i>
+                            @if (User.IsInRole("Admin") || User.IsInRole("Owner"))
+                            {
+                                <span>Administrator</span>
+                            }
+                            else if (User.IsInRole("Staff"))
+                            {
+                                <span>Staff Account</span>
+                            }
+                        </div>
+                        <small>PrintTrack</small>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!--Main-->
+        <div class="main">
+            <nav class="navbar navbar-expand-lg">
+                <button class="btn sidebar-toggle" type="button">
+                    <i class="fa-solid fa-bars"></i>
+                </button>
+                <div class="navbar-title ms-3">
+                    <h5 class="mb-0">@ViewData["Title"]</h5>
+                </div>
+                <div class="ms-auto d-flex align-items-center">
+                    <form asp-controller="Login" asp-action="Logout" method="post">
+                        <button type="submit" class="btn btn-danger logout-btn">
+                            <i class="fa-solid fa-right-from-bracket me-2"></i>
+                            Logout
+                        </button>
+                    </form>
+                </div>
+            </nav>
+
+            <main class="content">
+                @RenderBody()
+            </main>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.js"></script>
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/module/sales.js" asp-append-version="true"></script>
+    <script src="~/js/module/pdf-export.js"></script>
+    <script src="~/js/module/creditCollections.js" asp-append-version="true"></script>
+    <div class="d-none">@Html.AntiForgeryToken()</div>
+    <script src="~/js/session-timeout.js" asp-append-version="true"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+
+</html>

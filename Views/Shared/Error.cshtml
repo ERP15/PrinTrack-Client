@@ -1,0 +1,63 @@
+﻿@model ErrorViewModel
+@{
+    ViewData["Title"] = "Error";
+}
+
+<div class="container mt-5">
+    <div class="row justify-content-center">
+        <div class="col-md-8">
+            <div class="alert alert-danger" role="alert">
+                @if (Model?.StatusCode == 403)
+                {
+                    <h2 class="alert-heading">Access Denied (403)</h2>
+                    <p>You do not have permission to access this resource. This action is restricted to administrators only.</p>
+                }
+                else if (Model?.StatusCode == 404)
+                {
+                    <h2 class="alert-heading">Page Not Found (404)</h2>
+                    <p>The page you are looking for does not exist or has been moved.</p>
+                }
+                else
+                {
+                    <h2 class="alert-heading">Error</h2>
+                    <p>An error occurred while processing your request.</p>
+                    @if (!string.IsNullOrEmpty(Model?.ErrorMessage))
+                    {
+                        <p><strong>Details:</strong> @Model.ErrorMessage</p>
+                    }
+                }
+
+                @if (!string.IsNullOrEmpty(Model?.RequestId))
+                {
+                    <hr />
+                    <p class="mb-0">
+                        <small><strong>Request ID:</strong> <code>@Model.RequestId</code></small>
+                    </p>
+                }
+            </div>
+
+            <div class="mt-4">
+                <a href="javascript:history.back()" class="btn btn-secondary me-2">Go Back</a>
+                <a href="/" class="btn btn-primary">Return to Home</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .container {
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+    }
+
+    .alert {
+        border-radius: 8px;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+
+    .btn {
+        padding: 10px 24px;
+        font-weight: 500;
+    }
+</style>

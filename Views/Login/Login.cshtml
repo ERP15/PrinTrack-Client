@@ -1,0 +1,104 @@
+@model PrintTrack.Models.User
+
+@{
+    ViewData["Title"] = "Login";
+    Layout = "~/views/shared/_loginlayout.cshtml";
+}
+
+<form class="login-form" id="loginForm" asp-action="Login" method="post" novalidate>
+    @if (ViewBag.SessionExpired == true)
+    {
+        <div class="error-message">Your session has expired due to 20 minutes of inactivity. Please log in again to continue.</div>
+    }
+    <div asp-validation-summary="ModelOnly" class="error-message"></div>
+    <div id="errorMessage" class="error-message hidden"></div>
+    <div id="successMessage" class="success-message hidden"></div>
+
+    <!-- Email/Username Field -->
+    <div class="form-group">
+        <label for="username">Email or Username</label>
+        <input type="text"
+               id="username"
+               name="username"
+               placeholder="Enter your email or username"
+               autocomplete="username" />
+    </div>
+
+    <!-- Password Field -->
+    <div class="form-group">
+        <label for="password">Password</label>
+        <div class="password-wrapper">
+            <input type="password"
+                   id="password"
+                   name="password"
+                   placeholder="Enter your password"
+                   autocomplete="current-password" />
+            <button type="button" class="password-toggle" id="passwordToggle" title="Toggle password visibility">
+                <i class="fas fa-eye-slash"></i>
+            </button>
+        </div>
+    </div>
+
+ 
+    <!-- Login Button -->
+    <div class="login-button-container">
+        <button type="submit" class="login-button" id="loginBtn">
+            <span id="btnText">Log In</span>
+            <i class="fa-solid fa-arrow-right" style="margin-left: 8px;"></i>
+        </button>
+    </div>
+
+    <!-- Forgot Password Link -->
+    <div class="forgot-password-container">
+        <a class="forgot-password" asp-action="ForgotPassword" asp-controller="Login">Forgot password?</a>
+    </div>
+
+    <!-- Loading Message -->
+    <div id="loadingMessage" class="loading hidden" style="margin-top: 16px; justify-content: center;">
+        <span class="spinner"></span>Logging in...
+    </div>
+</form>
+
+@section Scripts {
+    @{
+        await Html.RenderPartialAsync("_ValidationScriptsPartial");
+    }
+    <script>
+        // Password Toggle
+        document.getElementById('passwordToggle')?.addEventListener('click', function (e) {
+            e.preventDefault();
+            const input = document.getElementById('password');
+            const icon = this.querySelector('i');
+            
+            if (input.type === 'password') {
+                input.type = 'text';
+                icon.classList.remove('fa-eye-slash');
+                icon.classList.add('fa-eye');
+            } else {
+                input.type = 'password';
+                icon.classList.remove('fa-eye');
+                icon.classList.add('fa-eye-slash');
+            }
+        });
+
+        // Form Submission
+        document.getElementById('loginForm').addEventListener('submit', function (e) {
+            const loginBtn = document.getElementById('loginBtn');
+            const btnText = document.getElementById('btnText');
+            const loadingMessage = document.getElementById('loadingMessage');
+
+            if (loginBtn) loginBtn.disabled = true;
+            if (btnText) btnText.textContent = 'Signing in...';
+            if (loadingMessage) loadingMessage.classList.remove('hidden');
+        });
+
+        document.getElementById('username').addEventListener('focus', () => {
+            document.getElementById('errorMessage').classList.add('hidden');
+        });
+
+        document.getElementById('password').addEventListener('focus', () => {
+            document.getElementById('errorMessage').classList.add('hidden');
+        });
+
+    </script>
+}

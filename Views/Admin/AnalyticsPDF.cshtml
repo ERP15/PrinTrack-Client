@@ -1,0 +1,462 @@
+﻿@{
+    Layout = null;
+
+    string selectedPeriod = ViewBag.SelectedPeriod ?? "today";
+    string startDate = ViewBag.StartDate ?? "";
+    string endDate = ViewBag.EndDate ?? "";
+
+    // Get paginated data with proper typing
+    var salesTrendPages = ViewBag.SalesTrendPages as List<List<Dictionary<string, object>>> ?? new List<List<Dictionary<string, object>>>();
+    var paperConsumptionPages = ViewBag.PaperConsumptionPages as List<List<dynamic>> ?? new List<List<dynamic>>();
+    var lowStockPages = ViewBag.LowStockItemsPages as List<List<dynamic>> ?? new List<List<dynamic>>();
+    var topProductsPages = ViewBag.TopProductsPages as List<List<dynamic>> ?? new List<List<dynamic>>();
+    var serviceBreakdown = ViewBag.ServiceBreakdown as List<Dictionary<string, object>> ?? new List<Dictionary<string, object>>();
+    var inventoryDistribution = ViewBag.InventoryDistribution as List<Dictionary<string, object>> ?? new List<Dictionary<string, object>>();
+    var topServices = ViewBag.TopServices as List<dynamic> ?? new List<dynamic>();
+}
+
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>PrintTrack Analytics Report</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            color: #1f2937;
+            font-size: 12px;
+            margin: 0;
+            padding: 0;
+        }
+
+        .page-container {
+            page-break-after: always;
+            padding: 20px;
+            min-height: 280mm;
+        }
+
+            .page-container:last-child {
+                page-break-after: avoid;
+            }
+
+        .header {
+            border-bottom: 2px solid #1e3a8a;
+            padding-bottom: 12px;
+            margin-bottom: 20px;
+        }
+
+            .header h1 {
+                margin: 0;
+                font-size: 24px;
+                color: #1e3a8a;
+            }
+
+            .header h2 {
+                margin: 0;
+                font-size: 18px;
+                color: #1e3a8a;
+            }
+
+            .header p {
+                margin: 5px 0;
+                color: #6b7280;
+            }
+
+        .report-info {
+            margin-top: 10px;
+            font-size: 11px;
+        }
+
+        .section {
+            margin-top: 20px;
+            page-break-inside: avoid;
+        }
+
+        .section-title {
+            font-size: 16px;
+            font-weight: bold;
+            color: #1e3a8a;
+            border-bottom: 1px solid #d1d5db;
+            padding-bottom: 6px;
+            margin-bottom: 10px;
+        }
+
+        .section-pagination {
+            font-size: 10px;
+            color: #9ca3af;
+            text-align: right;
+            margin-top: 10px;
+            border-top: 1px solid #d1d5db;
+            padding-top: 5px;
+        }
+
+        .kpi-grid {
+            width: 100%;
+            display: table;
+            table-layout: fixed;
+        }
+
+        .kpi {
+            display: table-cell;
+            width: 25%;
+            padding: 5px;
+        }
+
+        .kpi-box {
+            border: 1px solid #d1d5db;
+            padding: 12px;
+            min-height: 75px;
+        }
+
+        .kpi-label {
+            font-size: 10px;
+            color: #6b7280;
+            text-transform: uppercase;
+        }
+
+        .kpi-value {
+            margin-top: 5px;
+            font-size: 18px;
+            font-weight: bold;
+            color: #111827;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 8px;
+        }
+
+        th {
+            background: #1e3a8a;
+            color: white;
+            padding: 7px;
+            text-align: left;
+            font-size: 11px;
+        }
+
+        td {
+            border: 1px solid #d1d5db;
+            padding: 7px;
+            font-size: 11px;
+        }
+
+        tr {
+            page-break-inside: avoid;
+        }
+
+        .empty {
+            padding: 10px;
+            border: 1px solid #d1d5db;
+            color: #6b7280;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <!-- PAGE 1: HEADER & KPI -->
+    <div class="page-container">
+        <div class="header">
+            <h1>PrintTrack Analytics Report</h1>
+            <p>Printing Shop Inventory and Sales Management System</p>
+
+            <div class="report-info">
+                <strong>Report Period:</strong>
+                @selectedPeriod
+
+                @if (!string.IsNullOrEmpty(startDate) && !string.IsNullOrEmpty(endDate))
+                {
+                    <span>(@startDate to @endDate)</span>
+                }
+
+                <br />
+
+                <strong>Generated:</strong>
+                @DateTime.Now.ToString("MMMM dd, yyyy hh:mm tt")
+            </div>
+        </div>
+
+        <!-- KPI Cards -->
+        <div class="section">
+            <div class="section-title">Key Performance Indicators</div>
+
+            <div class="kpi-grid">
+                <div class="kpi">
+                    <div class="kpi-box">
+                        <div class="kpi-label">Total Sales</div>
+                        <div class="kpi-value">₱@(((decimal)(ViewBag.TotalSales ?? 0)).ToString("N2"))</div>
+                    </div>
+                </div>
+
+                <div class="kpi">
+                    <div class="kpi-box">
+                        <div class="kpi-label">Print Jobs</div>
+                        <div class="kpi-value">@(ViewBag.PrintJobs ?? 0)</div>
+                    </div>
+                </div>
+
+                <div class="kpi">
+                    <div class="kpi-box">
+                        <div class="kpi-label">Pages Used</div>
+                        <div class="kpi-value">@(ViewBag.PagesUsed ?? 0)</div>
+                    </div>
+                </div>
+
+                <div class="kpi">
+                    <div class="kpi-box">
+                        <div class="kpi-label">Photocopies</div>
+                        <div class="kpi-value">@(ViewBag.Photocopies ?? 0)</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Service Breakdown -->
+        <div class="section">
+            <div class="section-title">Service Breakdown</div>
+
+            @if (serviceBreakdown.Count > 0)
+            {
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Service Type</th>
+                            <th>Count</th>
+                            <th>Percentage</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in serviceBreakdown)
+                        {
+                            <tr>
+                                <td>@item["ServiceType"]</td>
+                                <td>@item["Count"]</td>
+                                <td>@Convert.ToDecimal(item["Percentage"]).ToString("N2")%</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+            else
+            {
+                <div class="empty">No service data available.</div>
+            }
+        </div>
+
+        <!-- Inventory Distribution -->
+        <div class="section">
+            <div class="section-title">Inventory Category Distribution</div>
+
+            @if (inventoryDistribution.Count > 0)
+            {
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Category</th>
+                            <th>Items</th>
+                            <th>Total Quantity</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in inventoryDistribution)
+                        {
+                            <tr>
+                                <td>@item["Category"]</td>
+                                <td>@item["Count"]</td>
+                                <td>@item["TotalQuantity"]</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+            else
+            {
+                <div class="empty">No inventory data available.</div>
+            }
+        </div>
+    </div>
+
+    <!-- SALES TREND PAGES -->
+    @if (salesTrendPages.Count > 0)
+    {
+        @for (int pageNum = 0; pageNum < salesTrendPages.Count; pageNum++)
+        {
+            var page = salesTrendPages[pageNum];
+            <div class="page-container">
+                <div class="header">
+                    <h2>Sales Trend - Page @(pageNum + 1) of @salesTrendPages.Count</h2>
+                </div>
+
+                @if (page.Count > 0)
+                {
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Date</th>
+                                <th>Total Sales</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in page)
+                            {
+                                <tr>
+                                    <td>@Convert.ToDateTime(item["Date"]).ToString("MMM dd, yyyy")</td>
+                                    <td>₱@Convert.ToDecimal(item["TotalSales"]).ToString("N2")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    <div class="section-pagination">Page @(pageNum + 1) of @salesTrendPages.Count</div>
+                }
+            </div>
+        }
+    }
+
+    <!-- PAPER CONSUMPTION PAGES -->
+    @if (paperConsumptionPages.Count > 0)
+    {
+        @for (int pageNum = 0; pageNum < paperConsumptionPages.Count; pageNum++)
+        {
+            var page = paperConsumptionPages[pageNum];
+            <div class="page-container">
+                <div class="header">
+                    <h2>Paper Consumption - Page @(pageNum + 1) of @paperConsumptionPages.Count</h2>
+                </div>
+
+                @if (page.Count > 0)
+                {
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Paper Item</th>
+                                <th>Total Quantity Used</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in page)
+                            {
+                                <tr>
+                                    <td>@item.ItemName</td>
+                                    <td>@item.TotalQuantity</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    <div class="section-pagination">Page @(pageNum + 1) of @paperConsumptionPages.Count</div>
+                }
+            </div>
+        }
+    }
+
+    <!-- LOW STOCK ITEMS PAGES -->
+    @if (lowStockPages.Count > 0)
+    {
+        @for (int pageNum = 0; pageNum < lowStockPages.Count; pageNum++)
+        {
+            var page = lowStockPages[pageNum];
+            <div class="page-container">
+                <div class="header">
+                    <h2>Low Stock Items - Page @(pageNum + 1) of @lowStockPages.Count</h2>
+                </div>
+
+                @if (page.Count > 0)
+                {
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Item</th>
+                                <th>Quantity</th>
+                                <th>Reorder Level</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in page)
+                            {
+                                <tr>
+                                    <td>@item.ItemName</td>
+                                    <td>@item.Quantity</td>
+                                    <td>@item.ReorderLevel</td>
+                                    <td>@item.Status</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    <div class="section-pagination">Page @(pageNum + 1) of @lowStockPages.Count</div>
+                }
+            </div>
+        }
+    }
+
+    <!-- TOP PRODUCTS PAGES -->
+    @if (topProductsPages.Count > 0)
+    {
+        @for (int pageNum = 0; pageNum < topProductsPages.Count; pageNum++)
+        {
+            var page = topProductsPages[pageNum];
+            <div class="page-container">
+                <div class="header">
+                    <h2>Top Selling Products - Page @(pageNum + 1) of @topProductsPages.Count</h2>
+                </div>
+
+                @if (page.Count > 0)
+                {
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Product ID</th>
+                                <th>Product Name</th>
+                                <th>Units Sold</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var product in page)
+                            {
+                                <tr>
+                                    <td>#@(product.ItemID ?? 0)</td>
+                                    <td>@(product.ItemName ?? "N/A")</td>
+                                    <td>@string.Format("{0:N0}", product.TotalSold ?? 0)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    <div class="section-pagination">Page @(pageNum + 1) of @topProductsPages.Count</div>
+                }
+            </div>
+        }
+    }
+
+    <!-- TOP SERVICES -->
+    @if (topServices.Count > 0)
+    {
+        <div class="page-container">
+            <div class="header">
+                <h2>Top Services</h2>
+            </div>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>Service Type</th>
+                        <th>Count</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var service in topServices.Take(10))
+                    {
+                        <tr>
+                            <td>@service.ServiceType</td>
+                            <td>@string.Format("{0:N0}", service.Count)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</body>
+</html>

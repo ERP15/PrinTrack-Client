@@ -1,0 +1,191 @@
+@model PrintTrack.Models.AuditLogReportViewModel
+@{
+    Layout = null;
+}
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>PrintTrack Audit Logs</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            color: #1f2937;
+            font-size: 12px;
+            margin: 0;
+            padding: 0;
+        }
+
+        .page-container {
+            padding: 20px;
+        }
+
+        .header {
+            border-bottom: 2px solid #1e3a8a;
+            padding-bottom: 12px;
+            margin-bottom: 20px;
+        }
+
+        .header h1 {
+            margin: 0;
+            font-size: 24px;
+            color: #1e3a8a;
+            font-weight: 600;
+        }
+
+        .header p {
+            margin: 5px 0 0 0;
+            color: #6b7280;
+            font-size: 12px;
+        }
+
+        .report-info {
+            margin-top: 10px;
+            font-size: 11px;
+            color: #6b7280;
+            line-height: 1.6;
+        }
+
+        .report-info strong {
+            color: #1f2937;
+        }
+
+        table {
+            width: 100%;
+            table-layout: fixed;
+            border-collapse: collapse;
+            margin-top: 20px;
+            margin-bottom: 10px;
+            background-color: #ffffff;
+        }
+
+        thead {
+            display: table-header-group;
+            background-color: #1e3a8a;
+            color: #ffffff;
+        }
+
+        th {
+            padding: 12px 10px;
+            text-align: left;
+            font-weight: 600;
+            font-size: 11px;
+            border: 1px solid #1e3a8a;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        td {
+            padding: 8px 10px;
+            font-size: 11px;
+            vertical-align: top;
+            border: 1px solid #d1d5db;
+            overflow-wrap: break-word;
+            word-wrap: break-word;
+        }
+
+        .date-column {
+            width: 25%;
+            white-space: nowrap;
+        }
+
+        .user-column {
+            width: 20%;
+        }
+
+        .action-column {
+            width: 55%;
+        }
+
+        tbody tr {
+            page-break-inside: avoid;
+        }
+
+        tbody tr:nth-child(even) {
+            background-color: #f9fafb;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 40px 20px;
+            color: #9ca3af;
+            font-size: 12px;
+        }
+
+        @@media print {
+            table {
+                page-break-after: auto;
+            }
+
+            tr {
+                page-break-inside: avoid;
+                page-break-after: auto;
+            }
+
+            thead {
+                display: table-header-group;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="page-container">
+        <div class="header">
+            <h1>Audit Logs</h1>
+            <p>Printing Shop Inventory and Sales Management System</p>
+
+            <div class="report-info">
+                <strong>Report Period:</strong>
+                @(Model.StartDate?.ToString("MMM dd, yyyy") ?? "All dates")
+                <span> to </span>
+                @(Model.EndDate?.ToString("MMM dd, yyyy") ?? "All dates")
+                <br />
+                <strong>Generated:</strong>
+                @Model.GeneratedAt.ToString("MMMM dd, yyyy hh:mm tt")
+            </div>
+        </div>
+
+        <table>
+            <colgroup>
+                <col class="date-column" />
+                <col class="user-column" />
+                <col class="action-column" />
+            </colgroup>
+            <thead>
+                <tr>
+                    <th>DATE AND TIME</th>
+                    <th>USER</th>
+                    <th>ACTION</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Logs.Count > 0)
+                {
+                    foreach (var log in Model.Logs)
+                    {
+                        var actorName = log.User?.username ?? log.Username ?? "System";
+
+                        <tr>
+                            <td>@log.DateTime.ToString("MMM dd, yyyy hh:mm:ss tt")</td>
+                            <td>@actorName</td>
+                            <td>@(log.Action ?? string.Empty)</td>
+                        </tr>
+                    }
+                }
+                else
+                {
+                    <tr>
+                        <td colspan="3" class="empty-state">No audit logs found for the selected period.</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</body>
+</html>

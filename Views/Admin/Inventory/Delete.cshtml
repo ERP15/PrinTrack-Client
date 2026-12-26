@@ -1,0 +1,64 @@
+@model PrintTrack.Models.Inventory
+@using PrintTrack.Services
+@{
+    var variantSummary = PaperVariantCatalog.FormatVariantSummary(Model);
+    var displayName = PaperVariantCatalog.FormatDisplayName(Model);
+}
+
+<div class="container-fluid mt-4">
+    <div class="row justify-content-center">
+        <div class="col-md-5">
+            <div class="card text-center" style="border-top: 4px solid var(--sidebar-bg-start);">
+                <div class="card-body py-5 px-4">
+
+                    <!-- Warning icon -->
+                    <div class="mb-4" style="font-size: 56px; color: var(--sidebar-bg-start);">
+                        <i class="fa-solid fa-trash-can"></i>
+                    </div>
+
+                    <h3 class="fw-bold mb-1" style="color: var(--sidebar-bg-start);">Delete Item</h3>
+                    <p class="text-muted mb-4">This action cannot be undone.</p>
+
+                    <!-- Item details -->
+                    <div class="mb-4 p-3 rounded" style="background: var(--primary-light);">
+                        <div class="fw-semibold" style="color: var(--text-main); font-size: 15px;">
+                            <i class="fa-solid fa-box me-2" style="color: var(--primary-color);"></i>
+                            @displayName
+                        </div>
+                        @if (!string.IsNullOrEmpty(Model.Category))
+                        {
+                            <div class="text-muted mt-1" style="font-size: 13px;">
+                                <i class="fa-solid fa-tag me-1"></i> @Model.Category
+                                @if (!string.IsNullOrEmpty(variantSummary))
+                                {
+                                    <span class="ms-2"><i class="fa-solid fa-layer-group me-1"></i>@variantSummary</span>
+                                }
+                            </div>
+                        }
+                        <div class="mt-1 text-muted" style="font-size: 13px;">
+                            <i class="fa-solid fa-cubes me-1"></i> Qty: @Model.Quantity &nbsp;|&nbsp;
+                            <i class="fa-solid fa-peso-sign me-1"></i> @Model.UnitPrice.ToString("N2")
+                        </div>
+                    </div>
+
+                    <p class="mb-4" style="color: var(--text-main);">
+                        Are you sure you want to delete <strong>@displayName</strong>?
+                    </p>
+
+                    <form asp-action="Delete" method="post">
+                        <input type="hidden" asp-for="ItemID" />
+                        <div class="d-flex gap-3 justify-content-center">
+                            <button type="submit" class="btn btn-danger px-4">
+                                <i class="fa-solid fa-trash-can me-1"></i> Delete
+                            </button>
+                            <a asp-action="InventoryItems" class="btn btn-secondary px-4">
+                                <i class="fa-solid fa-xmark me-1"></i> Cancel
+                            </a>
+                        </div>
+                    </form>
+
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

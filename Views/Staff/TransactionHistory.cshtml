@@ -1,0 +1,335 @@
+@model List<PrintTrack.Models.Sales>
+
+@{
+    ViewData["Title"] = "Transaction History";
+}
+
+<div class="container-fluid">
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold">
+                <i class="fa-solid fa-clock-rotate-left text-primary"></i>
+                Transaction History
+            </h2>
+            <p class="text-muted mb-0">
+                View all completed sales transactions.
+            </p>
+        </div>
+    </div>
+
+    <div id="cancellationAlertHost"></div>
+
+    <div class="row mt-4">
+
+        <div class="col-md-4">
+            <div class="stat-card">
+                <div class="stat-icon"><i class="fa-solid fa-receipt"></i></div>
+                <div class="stat-number">@(ViewBag.ValidTransactionCount ?? Model.Count(x => x.Reversal == null && !string.Equals(x.ApprovalStatus, "Voided", StringComparison.OrdinalIgnoreCase)))</div>
+                <div class="stat-label">Total Transactions</div>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="stat-card success">
+                <div class="stat-icon"><i class="fa-solid fa-peso-sign"></i></div>
+                <div class="stat-number">₱@(((decimal)(ViewBag.ValidTotalSales ?? Model.Where(x => x.Reversal == null && !string.Equals(x.ApprovalStatus, "Voided", StringComparison.OrdinalIgnoreCase)).Sum(x => x.TotalAmount))).ToString("N2"))</div>
+                <div class="stat-label">Total Sales</div>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="stat-card warning">
+                <div class="stat-icon"><i class="fa-solid fa-calendar-days"></i></div>
+                <div class="stat-number">
+                    @(Model.Any()
+                        ? Model.First().TransactionDate.ToString("MMM dd, yyyy")
+                        : "N/A")
+                </div>
+                <div class="stat-label">Latest Transaction</div>
+            </div>
+        </div>
+
+    </div>
+
+    <div class="card shadow border-0">
+        <div class="card-header bg-white">
+            <h5 class="mb-0">
+                <i class="fa-solid fa-table"></i>
+                Transaction Records
+            </h5>
+        </div>
+
+        <div class="card-body">
+
+            @if (!Model.Any())
+            {
+                <div class="alert alert-info">
+                    No transactions found.
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle">
+
+                        <thead class="table-white">
+                            <tr>
+                                <th>Sale ID</th>
+                                <th>Date</th>
+                                <th>Total Amount</th>
+                                <th>Payment Method</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+
+                            @foreach (var sale in Model)
+                            {
+                                var isVoided = sale.Reversal != null || string.Equals(sale.ApprovalStatus, "Voided", StringComparison.OrdinalIgnoreCase);
+                                var isApprovedByAdmin = string.Equals(sale.ApprovalStatus, "Approved", StringComparison.OrdinalIgnoreCase);
+                                var isPaidCredit = string.Equals(sale.PaymentMethod, "Credit", StringComparison.OrdinalIgnoreCase)
+                                    && string.Equals(sale.PaymentStatus, "Paid", StringComparison.OrdinalIgnoreCase);
+                                var latestRequest = sale.CancellationRequests?
+                                    .OrderByDescending(r => r.RequestedAt)
+                                    .FirstOrDefault();
+                                var hasPendingRequest = sale.CancellationRequests?.Any(r => r.Status == "Pending") == true;
+                                var hasApprovedRequest = sale.CancellationRequests?.Any(r => r.Status == "Approved") == true;
+                                var hasRejectedRequest = sale.CancellationRequests?.Any(r => r.Status == "Rejected") == true;
+                                var canRequestCancel = !isVoided && !isApprovedByAdmin && !isPaidCredit && !hasPendingRequest && !hasApprovedRequest && !hasRejectedRequest;
+
+                                <tr>
+
+                                    <td>
+                                        <span class="fw-bold">
+                                            #@sale.SaleID
+                                        </span>
+                                        @if (isVoided || hasApprovedRequest)
+                                        {
+                                            <span class="badge bg-dark ms-1">Voided</span>
+                                        }
+                                        else if (hasPendingRequest)
+                                        {
+                                            <span class="badge bg-warning text-dark ms-1">Pending</span>
+                                        }
+                                        else if (hasRejectedRequest)
+                                        {
+                                            <span class="badge bg-secondary ms-1" title="@(latestRequest?.ReviewNotes ?? "Cancellation request rejected by Admin")">Request Rejected</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-success ms-1">Approved</span>
+                                        }
+                                    </td>
+
+                                    <td>
+                                        @sale.TransactionDate.ToString("MMM dd, yyyy hh:mm tt")
+                                    </td>
+
+                                    <td>
+                                        <span class="fw-bold text-success">
+                                            ₱@sale.TotalAmount.ToString("N2")
+                                        </span>
+                                    </td>
+
+                                    <td>
+                                        @if (sale.PaymentMethod == "Cash")
+                                        {
+                                            <span class="badge bg-info">Cash</span>
+                                        }
+                                        else if (sale.PaymentMethod == "GCash")
+                                        {
+                                            <span class="badge bg-primary">GCash</span>
+                                        }
+                                        else if (sale.PaymentMethod == "Credit")
+                                        {
+                                            <span class="badge bg-warning">Credit</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-secondary">@sale.PaymentMethod</span>
+                                        }
+                                    </td>
+
+                                    <td>
+                                        <div class="d-flex flex-wrap gap-1 align-items-center">
+                                            <a asp-action="TransactionDetails"
+                                               asp-route-id="@sale.SaleID"
+                                               class="btn btn-primary btn-sm">
+                                                <i class="fa-solid fa-eye"></i>
+                                                View
+                                            </a>
+
+                                            @if (canRequestCancel)
+                                            {
+                                                <button type="button"
+                                                        class="btn btn-danger btn-sm btn-request-cancel"
+                                                        data-sale-id="@sale.SaleID"
+                                                        data-sale-amount="@sale.TotalAmount.ToString("N2")"
+                                                        data-sale-method="@sale.PaymentMethod">
+                                                    <i class="fa-solid fa-ban"></i>
+                                                    Cancel/Void
+                                                </button>
+                                            }
+                                            else if (hasPendingRequest)
+                                            {
+                                                <button type="button"
+                                                        class="btn btn-secondary btn-sm"
+                                                        disabled
+                                                        title="Awaiting Admin approval">
+                                                    <i class="fa-solid fa-clock"></i>
+                                                    Pending Approval
+                                                </button>
+                                            }
+                                        </div>
+                                    </td>
+
+                                </tr>
+                            }
+
+                        </tbody>
+
+                    </table>
+                </div>
+            }
+
+        </div>
+    </div>
+
+</div>
+
+<!-- Cancellation Request Modal -->
+<div class="modal fade" id="cancelSaleRequestModal" tabindex="-1" aria-labelledby="cancelSaleRequestModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold" id="cancelSaleRequestModalLabel">
+                    <i class="fa-solid fa-ban text-danger me-2"></i>
+                    Request Transaction Cancellation
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-2">
+                    Submit a cancellation request for <strong id="cancelModalSaleLabel"></strong>.
+                </p>
+                <p class="text-muted small mb-3">
+                    This transaction will remain active until reviewed and approved by an Administrator.
+                </p>
+                <input type="hidden" id="cancelModalSaleId" />
+                <div class="mb-2">
+                    <label for="cancelModalReason" class="form-label fw-semibold">
+                        Cancellation Reason <span class="text-danger">*</span>
+                    </label>
+                    <textarea id="cancelModalReason"
+                              class="form-control"
+                              rows="3"
+                              maxlength="255"
+                              required
+                              placeholder="Enter the reason for cancelling/voiding this transaction..."></textarea>
+                    <div id="cancelModalError" class="text-danger small mt-1" style="display:none;"></div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                <button type="button" class="btn btn-danger" id="submitCancelRequestBtn">
+                    <i class="fa-solid fa-paper-plane me-1"></i>
+                    Submit Request
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            'use strict';
+
+            var modalEl = document.getElementById('cancelSaleRequestModal');
+            if (!modalEl) return;
+
+            var bsModal = new bootstrap.Modal(modalEl);
+            var saleIdInput = document.getElementById('cancelModalSaleId');
+            var saleLabel = document.getElementById('cancelModalSaleLabel');
+            var reasonInput = document.getElementById('cancelModalReason');
+            var errorBox = document.getElementById('cancelModalError');
+            var submitBtn = document.getElementById('submitCancelRequestBtn');
+
+            function showError(msg) {
+                errorBox.textContent = msg;
+                errorBox.style.display = 'block';
+            }
+
+            function clearError() {
+                errorBox.textContent = '';
+                errorBox.style.display = 'none';
+            }
+
+            document.querySelectorAll('.btn-request-cancel').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var saleId = this.dataset.saleId;
+                    var amount = this.dataset.saleAmount;
+                    var method = this.dataset.saleMethod;
+
+                    saleIdInput.value = saleId;
+                    saleLabel.textContent = 'Sale #' + saleId + ' (₱' + amount + ' - ' + method + ')';
+                    reasonInput.value = '';
+                    clearError();
+                    submitBtn.disabled = false;
+                    bsModal.show();
+                });
+            });
+
+            submitBtn.addEventListener('click', function () {
+                var saleId = parseInt(saleIdInput.value, 10);
+                var reason = (reasonInput.value || '').trim();
+
+                if (!saleId || saleId <= 0) {
+                    showError('Invalid transaction selected.');
+                    return;
+                }
+
+                if (reason.length < 3) {
+                    showError('Please provide a cancellation reason of at least 3 characters.');
+                    reasonInput.focus();
+                    return;
+                }
+
+                clearError();
+                submitBtn.disabled = true;
+
+                var tokenEl = document.querySelector('input[name="__RequestVerificationToken"]');
+                var token = tokenEl ? tokenEl.value : '';
+
+                fetch('/Staff/RequestCancellation', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'RequestVerificationToken': token
+                    },
+                    body: JSON.stringify({ saleId: saleId, reason: reason })
+                })
+                .then(function (resp) {
+                    return resp.json().then(function (data) {
+                        return { ok: resp.ok, data: data };
+                    });
+                })
+                .then(function (result) {
+                    if (result.ok && result.data && result.data.success) {
+                        bsModal.hide();
+                        window.location.reload();
+                    } else {
+                        showError((result.data && result.data.message) || 'Unable to submit cancellation request.');
+                        submitBtn.disabled = false;
+                    }
+                })
+                .catch(function () {
+                    showError('Network error while submitting cancellation request. Please try again.');
+                    submitBtn.disabled = false;
+                });
+            });
+        }());
+    </script>
+}

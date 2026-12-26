@@ -1,0 +1,71 @@
+﻿@model PrintTrack.Models.MFAVerificationViewModel
+
+@{
+    ViewData["Title"] = "Verify MFA";
+    Layout = "~/views/shared/_loginlayout.cshtml";
+}
+
+<div class="mfa-container">
+    <form class="mfa-form" id="mfaForm" asp-action="VerifyMFA" method="post" novalidate>
+        <div asp-validation-summary="ModelOnly" class="error-message"></div>
+        <div id="errorMessage" class="error-message hidden"></div>
+
+        <div class="mfa-header">
+            <h2>Two-Factor Authentication</h2>
+            <p>A verification code has been sent to <strong>@Model.MaskEmail</strong></p>
+        </div>
+
+        <input type="hidden" name="UserId" value="@Model.UserId" />
+        <input type="hidden" name="Username" value="@Model.Username" />
+        <input type="hidden" name="MaskEmail" value="@Model.MaskEmail" />
+        <input type="hidden" name="MFAType" value="@Model.MFAType" />
+
+        <!-- Verification Code Field -->
+        <div class="form-group">
+            <label for="VerificationCode">Verification Code</label>
+            <input type="text"
+                   id="VerificationCode"
+                   name="VerificationCode"
+                   placeholder="Enter 6-digit code"
+                   maxlength="6"
+                   pattern="[0-9]{6}"
+                   required
+                   autocomplete="off"
+                   asp-for="VerificationCode" />
+            <span asp-validation-for="VerificationCode" class="text-danger"></span>
+        </div>
+
+
+        <!-- Verify Button -->
+        <div class="mfa-button-container">
+            <button type="submit" class="login-button" id="verifyBtn">
+                <span id="btnText">Verify Code</span>
+                <i class="fa-solid fa-arrow-right" style="margin-left: 8px;"></i>
+            </button>
+        </div>
+
+        <!-- Help Text -->
+        <div class="mfa-help">
+            <p>Didn't receive the code? <a href="@Url.Action("ResendMFACode", "Login", new { userId = Model.UserId })">Resend</a></p>
+            <p><a href="@Url.Action("Login", "Login")">Back to login</a></p>
+        </div>
+    </form>
+</div>
+
+@section Scripts {
+    <script>
+        // Auto-format input to digits only
+        document.getElementById('VerificationCode').addEventListener('input', function(e) {
+            this.value = this.value.replace(/[^0-9]/g, '').slice(0, 6);
+        });
+
+        // Auto-submit when 6 digits are entered
+        document.getElementById('VerificationCode').addEventListener('input', function(e) {
+            if (this.value.length === 6) {
+                setTimeout(() => {
+                    document.getElementById('mfaForm').submit();
+                }, 500);
+            }
+        });
+    </script>
+}

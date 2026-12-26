@@ -1,0 +1,459 @@
+@model IEnumerable<PrintTrack.Models.Inventory>
+@using PrintTrack.Services
+@{
+    ViewData["Title"] = "Inventory Items";
+    var itemsList = Model?.ToList() ?? new List<PrintTrack.Models.Inventory>();
+    var activeTab = (ViewBag.ActiveTab as string ?? "all").ToLowerInvariant();
+    var primaryKeys = ViewBag.ItemPrimaryCategoryKeys as Dictionary<int, string>
+        ?? itemsList.ToDictionary(i => i.ItemID, i => PaperVariantCatalog.ResolvePrimaryInventoryCategoryKey(i));
+
+    var allCount = itemsList.Count;
+    var printingCount = itemsList.Count(i => primaryKeys.TryGetValue(i.ItemID, out var k) && k == "printing");
+    var photocopyCount = itemsList.Count(i => primaryKeys.TryGetValue(i.ItemID, out var k) && k == "photocopy");
+    var laminationCount = itemsList.Count(i => primaryKeys.TryGetValue(i.ItemID, out var k) && k == "lamination");
+    var wholesaleCount = itemsList.Count(i => primaryKeys.TryGetValue(i.ItemID, out var k) && k == "wholesale");
+    var initialAddHref = activeTab == "all" ? Url.Action("Create", "Inventory") : Url.Action("Create", "Inventory", new { category = activeTab });
+    var initialPriceHeader = activeTab == "wholesale" ? "Unit Price" : "Unit Price per Piece";
+}
+
+<div class="container-fluid mt-4">
+    <div class="row">
+        <div class="col-12">
+
+            @if (TempData["SuccessMessage"] != null)
+            {
+                <div class="alert alert-success alert-dismissible fade show d-flex align-items-center gap-2 mb-3" role="alert">
+                    <i class="fa-solid fa-circle-check"></i>
+                    <span>@TempData["SuccessMessage"]</span>
+                    <button type="button" class="btn-close ms-auto" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+            }
+
+            @if (TempData["ErrorMessage"] != null)
+            {
+                <div class="alert alert-danger alert-dismissible fade show d-flex align-items-center gap-2 mb-3" role="alert">
+                    <i class="fa-solid fa-circle-exclamation"></i>
+                    <span>@TempData["ErrorMessage"]</span>
+                    <button type="button" class="btn-close ms-auto" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+            }
+
+            <!-- Category Tabs (similar to Credit Collection Management) -->
+            <ul class="nav nav-tabs mb-3" id="inventoryCategoryTabs" role="tablist">
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link inventory-tab-btn @(activeTab == "all" ? "active" : "")"
+                            type="button" role="tab" data-tab="all" data-tab-label="All Items">
+                        <i class="fa-solid fa-list me-2" style="color:#1E3A5F"></i>
+                        All Items (<span>@allCount</span>)
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link inventory-tab-btn @(activeTab == "printing" ? "active" : "")"
+                            type="button" role="tab" data-tab="printing" data-tab-label="Printing">
+                        <i class="fa-solid fa-print me-2" style="color:#2C5282"></i>
+                        Printing (<span>@printingCount</span>)
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link inventory-tab-btn @(activeTab == "photocopy" ? "active" : "")"
+                            type="button" role="tab" data-tab="photocopy" data-tab-label="Photocopy">
+                        <i class="fa-solid fa-copy me-2" style="color:#3B82F6"></i>
+                        Photocopy (<span>@photocopyCount</span>)
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link inventory-tab-btn @(activeTab == "lamination" ? "active" : "")"
+                            type="button" role="tab" data-tab="lamination" data-tab-label="Lamination">
+                        <i class="fa-solid fa-layer-group me-2" style="color:#1E3A5F"></i>
+                        Lamination (<span>@laminationCount</span>)
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link inventory-tab-btn @(activeTab == "wholesale" ? "active" : "")"
+                            type="button" role="tab" data-tab="wholesale" data-tab-label="Wholesale Printing Service">
+                        <i class="fa-solid fa-boxes-stacked me-2" style="color:#1E3A5F"></i>
+                        Wholesale Printing Service (<span>@wholesaleCount</span>)
+                    </button>
+                </li>
+            </ul>
+
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h2 class="mb-0">Inventory List</h2>
+                    <a href="@initialAddHref" id="addItemBtn" class="btn btn-primary">
+                        <i class="fa-solid fa-plus me-1"></i>
+                        Add Item
+                    </a>
+                </div>
+
+                <div class="card-body">
+                    <!-- Search Bar (applies to the active inventory tab) -->
+                    <div class="row g-2 align-items-center mb-3">
+                        <div class="col-md-6 col-lg-5">
+                            <div class="input-group">
+                                <span class="input-group-text bg-white">
+                                    <i class="fa-solid fa-magnifying-glass text-muted"></i>
+                                </span>
+                                <input type="text"
+                                       id="inventorySearchInput"
+                                       class="form-control"
+                                       placeholder="Search in All Items (name, variant, status)..."
+                                       aria-label="Search inventory items"
+                                       autocomplete="off" />
+                                <button type="button"
+                                        id="clearInventorySearchBtn"
+                                        class="btn btn-outline-secondary d-none"
+                                        title="Clear search"
+                                        aria-label="Clear search">
+                                    <i class="fa-solid fa-xmark"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="col-auto">
+                            <small id="inventorySearchCount" class="text-muted"></small>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive">
+                        <table class="table table-bordered mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Item Name</th>
+                                    <th>Category</th>
+                                    <th>Variant (Type of Paper / Size / Layer / Color)</th>
+                                    <th>Quantity</th>
+                                    <th id="inventoryPriceColHeader">@initialPriceHeader</th>
+                                    <th>Status</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+                                @foreach (var item in itemsList)
+                                {
+                                    var variantSummary = PaperVariantCatalog.FormatVariantSummary(item);
+                                    var displayName = PaperVariantCatalog.FormatDisplayName(item);
+                                    var primaryCategoryKey = primaryKeys.TryGetValue(item.ItemID, out var key) ? key : "retail";
+                                    var rowHidden = activeTab != "all" && primaryCategoryKey != activeTab;
+                                    var searchText = string.Join(" ", new[]
+                                    {
+                                        item.ItemName,
+                                        item.CategoryNavigation?.CategoryName ?? item.Category,
+                                        item.PaperType,
+                                        item.Size,
+                                        item.Layer,
+                                        item.Color,
+                                        variantSummary,
+                                        item.Status
+                                    }.Where(s => !string.IsNullOrWhiteSpace(s))).ToLowerInvariant();
+                                    <tr class="inventory-item-row"
+                                        data-primary-category="@primaryCategoryKey"
+                                        data-search-text="@searchText"
+                                        style="@(rowHidden ? "display: none;" : null)">
+                                        <td>@item.ItemName</td>
+                                        <td>@(item.CategoryNavigation?.CategoryName ?? item.Category)</td>
+                                        <td>@(string.IsNullOrWhiteSpace(variantSummary) ? "-" : variantSummary)</td>
+                                        <td>@item.Quantity</td>
+                                        <td>@item.UnitPrice.ToString("N2")</td>
+                                        <td>@item.Status</td>
+
+                                        <td>
+                                            <a asp-action="Edit"
+                                               asp-route-id="@item.ItemID"
+                                               class="btn btn-warning">
+                                                Edit
+                                            </a>
+
+                                            <button type="button"
+                                                    class="btn btn-danger btn-delete-item"
+                                                    data-item-id="@item.ItemID"
+                                                    data-item-name="@displayName"
+                                                    data-item-category="@(item.CategoryNavigation?.CategoryName ?? item.Category)"
+                                                    data-item-variant="@variantSummary"
+                                                    data-item-quantity="@item.Quantity"
+                                                    data-item-price="@item.UnitPrice">
+                                                <i class="fa-solid fa-trash-can me-1"></i> Delete
+                                            </button>
+                                        </td>
+                                    </tr>
+                                }
+                                <tr id="emptyInventoryTabRow" style="display: none;">
+                                    <td colspan="7" class="text-center text-muted py-4" id="emptyInventoryTabMessage">
+                                        No inventory items found under <strong id="emptyInventoryTabName"></strong>.
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div> <!-- /.table-responsive -->
+                </div> <!-- /.card-body -->
+            </div> <!-- /.card -->
+        </div>
+    </div>
+</div>
+
+<!-- Delete Item Modal -->
+<div class="modal fade"
+     id="deleteItemModal"
+     tabindex="-1"
+     role="dialog"
+     aria-modal="true"
+     aria-labelledby="deleteItemModalTitle"
+     data-bs-backdrop="true"
+     data-bs-keyboard="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content text-center"
+             style="border-radius:16px; border-top:4px solid var(--sidebar-bg-start); overflow:hidden;">
+
+            <div class="modal-body py-5 px-4">
+
+                <!-- Icon -->
+                <div class="mb-4" style="font-size:56px; color:var(--sidebar-bg-start);">
+                    <i class="fa-solid fa-trash-can"></i>
+                </div>
+
+                <!-- Title -->
+                <h4 class="fw-bold mb-1"
+                    id="deleteItemModalTitle"
+                    style="color:var(--sidebar-bg-start);">
+                    Delete Item
+                </h4>
+                <p class="text-muted mb-4">This action cannot be undone.</p>
+
+                <!-- Item info box -->
+                <div class="mb-4 p-3 rounded text-start" style="background:var(--primary-light);">
+                    <div class="fw-semibold mb-1" style="color:var(--text-main); font-size:15px;">
+                        <i class="fa-solid fa-box me-2" style="color:var(--primary-color);"></i>
+                        <span id="modalItemName"></span>
+                    </div>
+                    <div class="text-muted" style="font-size:13px;">
+                        <i class="fa-solid fa-tag me-1"></i>
+                        Category: <span id="modalItemCategory"></span>
+                    </div>
+                    <div class="text-muted mt-1" style="font-size:13px;" id="modalItemVariantRow">
+                        <i class="fa-solid fa-layer-group me-1"></i>
+                        Variant: <span id="modalItemVariant"></span>
+                    </div>
+                    <div class="text-muted mt-1" style="font-size:13px;">
+                        <i class="fa-solid fa-cubes me-1"></i>
+                        Qty: <span id="modalItemQuantity"></span>
+                        &nbsp;|&nbsp;
+                        <i class="fa-solid fa-peso-sign me-1"></i>
+                        <span id="modalItemPrice"></span>
+                    </div>
+                </div>
+
+                <!-- Confirmation text -->
+                <p class="mb-4" style="color:var(--text-main);">
+                    Are you sure you want to delete <strong id="modalItemNameInline"></strong>?
+                </p>
+
+                <!-- POST form — action is set dynamically by JS -->
+                <form id="deleteItemForm" method="post">
+                    @Html.AntiForgeryToken()
+                    <div class="d-flex gap-3 justify-content-center">
+                        <button type="submit"
+                                id="confirmDeleteItemBtn"
+                                class="btn btn-danger px-4">
+                            <i class="fa-solid fa-trash-can me-1"></i> Delete
+                        </button>
+                        <button type="button"
+                                id="cancelDeleteItemBtn"
+                                class="btn btn-secondary px-4"
+                                data-bs-dismiss="modal">
+                            <i class="fa-solid fa-xmark me-1"></i> Cancel
+                        </button>
+                    </div>
+                </form>
+
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+    (function () {
+        'use strict';
+
+        var modal      = document.getElementById('deleteItemModal');
+        var bsModal    = new bootstrap.Modal(modal);
+        var form       = document.getElementById('deleteItemForm');
+        var confirmBtn = document.getElementById('confirmDeleteItemBtn');
+        var cancelBtn  = document.getElementById('cancelDeleteItemBtn');
+
+        // Open modal and populate fields when a row Delete button is clicked
+        document.querySelectorAll('.btn-delete-item').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var itemId       = this.dataset.itemId;
+                var itemName     = this.dataset.itemName;
+                var itemCategory = this.dataset.itemCategory;
+                var itemVariant  = this.dataset.itemVariant;
+                var itemQty      = this.dataset.itemQuantity;
+                var itemPrice    = this.dataset.itemPrice;
+
+                // Point the form at the correct delete URL
+                form.action = '/Inventory/Delete/' + itemId;
+
+                // Fill the info box
+                document.getElementById('modalItemName').textContent       = itemName;
+                document.getElementById('modalItemCategory').textContent   = itemCategory || '-';
+                var variantRow = document.getElementById('modalItemVariantRow');
+                if (variantRow) {
+                    variantRow.style.display = itemVariant ? 'block' : 'none';
+                    document.getElementById('modalItemVariant').textContent = itemVariant || '-';
+                }
+                document.getElementById('modalItemQuantity').textContent   = itemQty;
+                document.getElementById('modalItemPrice').textContent      = parseFloat(itemPrice).toLocaleString('en-PH', { minimumFractionDigits: 2 });
+                document.getElementById('modalItemNameInline').textContent = itemName;
+
+                // Reset button in case it was disabled from a previous open
+                confirmBtn.disabled = false;
+                confirmBtn.innerHTML = '<i class="fa-solid fa-trash-can me-1"></i> Delete';
+
+                bsModal.show();
+            });
+        });
+
+        // Disable Delete button after first click to prevent double-submission
+        form.addEventListener('submit', function () {
+            confirmBtn.disabled = true;
+            confirmBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Deleting\u2026';
+        });
+
+        // Default focus on Cancel when modal opens (accessibility)
+        modal.addEventListener('shown.bs.modal', function () {
+            cancelBtn.focus();
+        });
+
+        // Inventory List category tab + search filtering (each item belongs strictly to one category)
+        var tabButtons = Array.from(document.querySelectorAll('.inventory-tab-btn'));
+        var itemRows = Array.from(document.querySelectorAll('.inventory-item-row'));
+        var addItemBtn = document.getElementById('addItemBtn');
+        var priceColHeader = document.getElementById('inventoryPriceColHeader');
+        var emptyTabRow = document.getElementById('emptyInventoryTabRow');
+        var emptyTabMessage = document.getElementById('emptyInventoryTabMessage');
+        var searchInput = document.getElementById('inventorySearchInput');
+        var clearSearchBtn = document.getElementById('clearInventorySearchBtn');
+        var searchCountEl = document.getElementById('inventorySearchCount');
+
+        var currentTabKey = 'all';
+        var currentTabLabel = 'All Items';
+
+        function applyInventoryFilters() {
+            var rawQuery = searchInput ? searchInput.value.trim() : '';
+            var query = rawQuery.toLowerCase();
+            var tabTotalCount = 0;
+            var visibleCount = 0;
+
+            itemRows.forEach(function (row) {
+                var rowCat = (row.dataset.primaryCategory || 'retail').toLowerCase();
+                var matchesTab = currentTabKey === 'all' || rowCat === currentTabKey;
+                if (matchesTab) {
+                    tabTotalCount++;
+                }
+
+                var searchText = (row.dataset.searchText || '').toLowerCase();
+                var matchesSearch = !query || searchText.indexOf(query) !== -1;
+                var visible = matchesTab && matchesSearch;
+
+                row.style.display = visible ? '' : 'none';
+                if (visible) {
+                    visibleCount++;
+                }
+            });
+
+            if (clearSearchBtn) {
+                clearSearchBtn.classList.toggle('d-none', rawQuery.length === 0);
+            }
+
+            if (searchCountEl) {
+                if (rawQuery.length > 0) {
+                    searchCountEl.textContent = 'Showing ' + visibleCount + ' of ' + tabTotalCount + ' item' + (tabTotalCount === 1 ? '' : 's');
+                } else {
+                    searchCountEl.textContent = '';
+                }
+            }
+
+            if (emptyTabRow) {
+                if (visibleCount === 0) {
+                    if (emptyTabMessage) {
+                        emptyTabMessage.textContent = '';
+                        if (rawQuery.length > 0) {
+                            emptyTabMessage.appendChild(document.createTextNode('No inventory items matching "'));
+                            var qStrong = document.createElement('strong');
+                            qStrong.textContent = rawQuery;
+                            emptyTabMessage.appendChild(qStrong);
+                            emptyTabMessage.appendChild(document.createTextNode('" under '));
+                            var tStrong = document.createElement('strong');
+                            tStrong.textContent = currentTabLabel;
+                            emptyTabMessage.appendChild(tStrong);
+                            emptyTabMessage.appendChild(document.createTextNode('.'));
+                        } else {
+                            emptyTabMessage.appendChild(document.createTextNode('No inventory items found under '));
+                            var tabStrong = document.createElement('strong');
+                            tabStrong.textContent = currentTabLabel;
+                            emptyTabMessage.appendChild(tabStrong);
+                            emptyTabMessage.appendChild(document.createTextNode('.'));
+                        }
+                    }
+                    emptyTabRow.style.display = '';
+                } else {
+                    emptyTabRow.style.display = 'none';
+                }
+            }
+        }
+
+        function activateInventoryTab(tabKey, tabLabel) {
+            currentTabKey = (tabKey || 'all').toLowerCase();
+            currentTabLabel = tabLabel || currentTabKey;
+
+            tabButtons.forEach(function (btn) {
+                btn.classList.toggle('active', btn.dataset.tab === currentTabKey);
+            });
+
+            if (addItemBtn) {
+                addItemBtn.href = currentTabKey === 'all'
+                    ? '/Inventory/Create'
+                    : '/Inventory/Create?category=' + encodeURIComponent(currentTabKey);
+            }
+
+            if (priceColHeader) {
+                priceColHeader.textContent = (currentTabKey === 'printing' || currentTabKey === 'photocopy' || currentTabKey === 'lamination')
+                    ? 'Unit Price per Piece'
+                    : 'Unit Price';
+            }
+
+            if (searchInput) {
+                searchInput.placeholder = 'Search in ' + currentTabLabel + ' (name, variant, status)...';
+            }
+
+            applyInventoryFilters();
+        }
+
+        if (searchInput) {
+            searchInput.addEventListener('input', applyInventoryFilters);
+        }
+
+        if (clearSearchBtn) {
+            clearSearchBtn.addEventListener('click', function () {
+                if (searchInput) {
+                    searchInput.value = '';
+                    searchInput.focus();
+                }
+                applyInventoryFilters();
+            });
+        }
+
+        tabButtons.forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                activateInventoryTab(this.dataset.tab, this.dataset.tabLabel);
+            });
+        });
+
+        var initialActiveBtn = tabButtons.find(function (btn) { return btn.classList.contains('active'); });
+        if (initialActiveBtn) {
+            activateInventoryTab(initialActiveBtn.dataset.tab, initialActiveBtn.dataset.tabLabel);
+        }
+    }());
+    </script>
+}

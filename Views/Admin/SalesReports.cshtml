@@ -1,0 +1,672 @@
+@model List<PrintTrack.Models.Sales>
+
+@{
+    ViewData["Title"] = "Sales Reports";
+}
+
+<div class="container-fluid mt-4">
+    <!-- Header -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <div>
+            <h2 class="fw-bold mb-1">
+                <i class="fa-solid fa-chart-line text-success"></i>
+                Sales Reports
+            </h2>
+            <p class="text-muted mb-0">
+                Monitor overall sales transactions and generate reports.
+            </p>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2">
+            <button type="button" id="exportPdfBtn" class="btn btn-danger">
+                <i class="fa-solid fa-file-pdf me-1"></i>
+                Export to PDF
+            </button>
+            <a href="@Url.Action("ExportSalesToExcel", "Admin", new { startDate = ViewBag.StartDate?.ToString("yyyy-MM-dd"), endDate = ViewBag.EndDate?.ToString("yyyy-MM-dd"), paymentMethod = ViewBag.PaymentMethod })"
+               class="btn btn-success">
+                <i class="fa-solid fa-file-excel me-1"></i>
+                Export to Excel
+            </a>
+            <a href="@Url.Action("ExportSalesToCsv", "Admin", new { startDate = ViewBag.StartDate?.ToString("yyyy-MM-dd"), endDate = ViewBag.EndDate?.ToString("yyyy-MM-dd"), paymentMethod = ViewBag.PaymentMethod })"
+               class="btn btn-success">
+                <i class="fa-solid fa-file-csv me-1"></i>
+                Export to CSV
+            </a>
+        </div>
+    </div>
+</div>
+
+<div class="container-fluid mb-4">
+    <!-- Statistics -->
+    <div class="row mt-4">
+        <div class="col-md-3">
+            <div class="stat-card">
+                <div class="stat-icon"><i class="fa-solid fa-peso-sign"></i></div>
+                <div class="stat-number">₱@ViewBag.TotalSales</div>
+                <div class="stat-label">Total Sales</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stat-card success">
+                <div class="stat-icon"><i class="fa-solid fa-receipt"></i></div>
+                <div class="stat-number">@ViewBag.TransactionCount</div>
+                <div class="stat-label">Transactions</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stat-card warning">
+                <div class="stat-icon"><i class="fa-solid fa-chart-column"></i></div>
+                <div class="stat-number">₱@ViewBag.AverageSale</div>
+                <div class="stat-label">Average Sale</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stat-card">
+                <div class="stat-icon"><i class="fa-solid fa-calendar-day"></i></div>
+                <div class="stat-number">₱@ViewBag.TodaySales</div>
+                <div class="stat-label">Today's Sales</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Payment Method Summary -->
+    <div class="row mt-4">
+        <div class="col-md-4">
+            <div class="stat-card success">
+                <div class="stat-icon"><i class="fa-solid fa-money-bill-wave"></i></div>
+                <div class="stat-number">₱@ViewBag.CashSales</div>
+                <div class="stat-label">Cash Sales</div>
+                <div class="stat-sub">@ViewBag.CashTransactions</div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="stat-card">
+                <div class="stat-icon"><i class="fa-solid fa-mobile-screen-button"></i></div>
+                <div class="stat-number">₱@ViewBag.GCashSales</div>
+                <div class="stat-label">GCash Sales</div>
+                <div class="stat-sub">@ViewBag.GCashTransactions</div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="stat-card warning">
+                <div class="stat-icon"><i class="fa-solid fa-credit-card"></i></div>
+                <div class="stat-number">₱@ViewBag.CreditSales</div>
+                <div class="stat-label">Credit Sales</div>
+                <div class="stat-sub">@ViewBag.CreditTransactions</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="container-fluid mb-4">
+    <!-- Filter -->
+    <div class="card shadow-sm border-0">
+        <div class="card-header bg-white">
+            <h5 class="mb-0">
+                <i class="fa-solid fa-filter text-success"></i>
+                Filter Sales
+            </h5>
+        </div>
+
+        <div class="card-body">
+            @{
+                var selectedMethod = ViewBag.PaymentMethod?.ToString() ?? "";
+            }
+
+            <form method="get"
+                  id="filterForm"
+                  action="@Url.Action("SalesReports", "Admin")">
+
+                <div class="row g-3 align-items-end">
+                    <!-- Start Date -->
+                    <div class="col-md-3">
+                        <label for="startDate" class="form-label">Start Date</label>
+                        <input type="date"
+                               class="form-control"
+                               id="startDate"
+                               name="startDate"
+                               value="@(ViewBag.StartDate != null ? ((DateTime)ViewBag.StartDate).ToString("yyyy-MM-dd") : "")" />
+                    </div>
+
+                    <!-- End Date -->
+                    <div class="col-md-3">
+                        <label for="endDate" class="form-label">End Date</label>
+                        <input type="date"
+                               class="form-control"
+                               id="endDate"
+                               name="endDate"
+                               value="@(ViewBag.EndDate != null ? ((DateTime)ViewBag.EndDate).ToString("yyyy-MM-dd") : "")" />
+                    </div>
+
+                    <!-- Payment Method -->
+                    <div class="col-md-3">
+                        <label for="paymentMethod" class="form-label">Payment Method</label>
+                        <select name="paymentMethod" id="paymentMethod" class="form-select">
+                            <option value="" selected="@(string.IsNullOrWhiteSpace(selectedMethod) ? "selected" : null)">All Payment Methods</option>
+                            <option value="Cash" selected="@(selectedMethod == "Cash" ? "selected" : null)">Cash</option>
+                            <option value="GCash" selected="@(selectedMethod == "GCash" ? "selected" : null)">GCash</option>
+                            <option value="Credit" selected="@(selectedMethod == "Credit" ? "selected" : null)">Credit</option>
+                        </select>
+                    </div>
+
+                    <!-- Apply Filters Button -->
+                    <div class="col-md-3 d-flex gap-2">
+                        <button type="submit" class="btn btn-success flex-fill">
+                            <i class="fa-solid fa-filter me-1"></i>
+                            Apply Filters
+                        </button>
+                        <a href="@Url.Action("SalesReports", "Admin")" class="btn btn-secondary">
+                            <i class="fa-solid fa-rotate-left me-1"></i>
+                            Clear
+                        </a>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="container-fluid">
+    <div class="table-responsive">
+        <table class="table table-bordered table-striped mb-0 align-middle">
+            <thead class="table-white">
+                <tr>
+                    <th>Sale ID</th>
+                    <th>Item Name</th>
+                    <th>Category</th>
+                    <th>Service Type</th>
+                    <th>Quantity</th>
+                    <th>Unit Price</th>
+                    <th>Subtotal</th>
+                    <th>Date</th>
+                    <th>Payment Method</th>
+                    <th>Client</th>
+                    <th>Action</th>
+                    <th>Status</th>
+                    <th>Processed By</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                @foreach (var sale in Model)
+                {
+                    var isVoided = sale.Reversal != null || string.Equals(sale.ApprovalStatus, "Voided", StringComparison.OrdinalIgnoreCase);
+                    var isApprovedByAdmin = string.Equals(sale.ApprovalStatus, "Approved", StringComparison.OrdinalIgnoreCase);
+                    var pendingRequest = sale.CancellationRequests?
+                        .OrderByDescending(r => r.RequestedAt)
+                        .FirstOrDefault(r => r.Status == "Pending");
+                    var latestRequest = sale.CancellationRequests?
+                        .OrderByDescending(r => r.RequestedAt)
+                        .FirstOrDefault();
+                    var detailIndex = 0;
+
+                    @foreach (var detail in sale.SalesDetails)
+                    {
+                        <tr>
+                            <td>@sale.SaleID</td>
+                            <td>
+                                @if (detail.Item != null)
+                                {
+                                    @PrintTrack.Services.PaperVariantCatalog.FormatDisplayName(detail.Item)
+                                }
+                                else if (!string.IsNullOrEmpty(detail.ServiceType))
+                                {
+                                    @detail.ServiceType
+                                }
+                                else
+                                {
+                                    @detail.ItemName
+                                }
+                            </td>
+                            <td>
+                                @if (detail.Item?.Category != null)
+                                {
+                                    @detail.Item.Category
+                                }
+                                else if (!string.IsNullOrEmpty(detail.ServiceType))
+                                {
+                                    <span>Service Item</span>
+                                }
+                            </td>
+                            <td>
+                                @if (!string.IsNullOrEmpty(detail.ServiceType))
+                                {
+                                    @switch (detail.ServiceType)
+                                    {
+                                        case "Printing":
+                                            <span>Printing</span>
+                                            break;
+                                        case "Photocopy":
+                                            <span>Photocopy (Xerox)</span>
+                                            break;
+                                        case "Lamination":
+                                            <span>Lamination</span>
+                                            break;
+                                        case "Wholesale Printing Service":
+                                            <span>Wholesale Printing Service</span>
+                                            break;
+                                        default:
+                                            <span>Retail</span>
+                                            break;
+                                    }
+                                }
+                                else
+                                {
+                                    <span>Retail</span>
+                                }
+                            </td>
+                            <td>@detail.Quantity</td>
+                            <td>₱@detail.UnitPrice</td>
+                            <td>₱@detail.SubTotal</td>
+                            <td>@sale.TransactionDate.ToString("MMM dd, yyyy hh:mm tt")</td>
+                            <td>
+                                @if (sale.PaymentMethod == "Cash")
+                                {
+                                    <span class="badge bg-info">Cash</span>
+                                }
+                                else if (sale.PaymentMethod == "GCash")
+                                {
+                                    <span class="badge bg-primary">GCash</span>
+                                }
+                                else if (sale.PaymentMethod == "Credit")
+                                {
+                                    <span class="badge bg-warning">Credit</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-secondary">@sale.PaymentMethod</span>
+                                }
+                            </td>
+                            <td>@(sale.ClientName ?? "-")</td>
+                            <td>
+                                @if (detailIndex == 0)
+                                {
+                                    if (isVoided)
+                                    {
+                                        <span class="badge bg-dark">Voided</span>
+                                        <div class="small text-muted mt-1" title="@sale.Reversal!.Reason">
+                                            By @(sale.Reversal.ApprovedByUser?.username ?? "Admin")
+                                        </div>
+                                    }
+                                    else if (pendingRequest != null)
+                                    {
+                                        <div class="d-flex flex-wrap gap-1">
+                                            <button type="button"
+                                                    class="btn btn-success btn-sm btn-review-cancellation"
+                                                    data-request-id="@pendingRequest.SaleCancellationRequestID"
+                                                    data-decision="Approve"
+                                                    data-sale-id="@sale.SaleID"
+                                                    data-sale-amount="@sale.TotalAmount.ToString("N2")"
+                                                    data-requested-by="@(pendingRequest.RequestedByUser?.username ?? "Staff")"
+                                                    data-requested-at="@pendingRequest.RequestedAt.ToString("MMM dd, yyyy hh:mm tt")"
+                                                    data-reason="@pendingRequest.Reason">
+                                                <i class="fa-solid fa-check"></i>
+                                                Approve
+                                            </button>
+                                            <button type="button"
+                                                    class="btn btn-danger btn-sm btn-review-cancellation"
+                                                    data-request-id="@pendingRequest.SaleCancellationRequestID"
+                                                    data-decision="Reject"
+                                                    data-sale-id="@sale.SaleID"
+                                                    data-sale-amount="@sale.TotalAmount.ToString("N2")"
+                                                    data-requested-by="@(pendingRequest.RequestedByUser?.username ?? "Staff")"
+                                                    data-requested-at="@pendingRequest.RequestedAt.ToString("MMM dd, yyyy hh:mm tt")"
+                                                    data-reason="@pendingRequest.Reason">
+                                                <i class="fa-solid fa-xmark"></i>
+                                                Reject
+                                            </button>
+                                        </div>
+                                        <div class="small text-muted mt-1">
+                                            <strong>@(pendingRequest.RequestedByUser?.username ?? "Staff"):</strong> @pendingRequest.Reason
+                                        </div>
+                                    }
+                                    else if (isApprovedByAdmin)
+                                    {
+                                        <span class="badge bg-success">Approved</span>
+                                        @if (sale.ApprovedByUser != null)
+                                        {
+                                            <div class="small text-muted mt-1">
+                                                By @sale.ApprovedByUser.username
+                                            </div>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        @if (latestRequest?.Status == "Rejected")
+                                        {
+                                            <div class="small text-muted" title="@(latestRequest.ReviewNotes ?? "")">
+                                                Last request rejected
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted small">-</span>
+                                        }
+                                    }
+                                }
+                                else
+                                {
+                                    <span class="text-muted small">-</span>
+                                }
+                            </td>
+                            <td>
+                                @if (isVoided)
+                                {
+                                    <span class="badge bg-dark">Voided / Cancelled</span>
+                                }
+                                else
+                                {
+                                    if (sale.PaymentStatus == "Paid")
+                                    {
+                                        <span class="badge bg-success">Paid</span>
+                                    }
+                                    else if (sale.PaymentStatus == "Partial")
+                                    {
+                                        <span class="badge bg-warning">Partial</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-danger">@(sale.PaymentStatus ?? "Unpaid")</span>
+                                    }
+
+                                    if (pendingRequest != null)
+                                    {
+                                        <div class="mt-1">
+                                            <span class="badge bg-warning text-dark">Cancellation Pending</span>
+                                        </div>
+                                    }
+                                }
+                            </td>
+                            <td>@sale.ProcessedByUser?.username</td>
+                        </tr>
+                        detailIndex++;
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Review Staff Cancellation Request Modal -->
+<div class="modal fade" id="reviewCancellationModal" tabindex="-1" aria-labelledby="reviewCancellationModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold" id="reviewCancellationModalLabel">Review Cancellation Request</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="reviewRequestId" />
+                <input type="hidden" id="reviewDecision" />
+
+                <div class="p-3 rounded bg-light mb-3 small">
+                    <div><strong>Sale:</strong> <span id="reviewSaleInfo"></span></div>
+                    <div><strong>Requested By:</strong> <span id="reviewRequestedBy"></span></div>
+                    <div><strong>Requested At:</strong> <span id="reviewRequestedAt"></span></div>
+                    <div class="mt-1"><strong>Cancellation Reason:</strong> <span id="reviewReason"></span></div>
+                </div>
+
+                <p id="reviewConfirmMessage" class="mb-3"></p>
+
+                <div class="mb-2">
+                    <label for="reviewNotesInput" class="form-label fw-semibold">Admin Notes <small class="text-muted">(Optional)</small></label>
+                    <textarea id="reviewNotesInput" class="form-control" rows="2" maxlength="255" placeholder="Optional notes for this decision..."></textarea>
+                    <div id="reviewModalError" class="text-danger small mt-1" style="display:none;"></div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                <button type="button" class="btn btn-success" id="confirmReviewBtn">Confirm</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Direct Admin Cancel/Void Modal -->
+<div class="modal fade" id="adminVoidSaleModal" tabindex="-1" aria-labelledby="adminVoidSaleModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold" id="adminVoidSaleModalLabel">
+                    <i class="fa-solid fa-ban text-danger me-2"></i>
+                    Cancel / Void Transaction
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="voidSaleIdInput" />
+                <p class="mb-2">
+                    Void <strong id="voidSaleLabel"></strong>? Original sales, payment, and audit records will be preserved.
+                </p>
+                <div class="mb-2">
+                    <label for="voidSaleReasonInput" class="form-label fw-semibold">
+                        Cancellation / Void Reason <span class="text-danger">*</span>
+                    </label>
+                    <textarea id="voidSaleReasonInput" class="form-control" rows="3" maxlength="255" required placeholder="Enter reason for cancelling/voiding this transaction..."></textarea>
+                    <div id="voidModalError" class="text-danger small mt-1" style="display:none;"></div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                <button type="button" class="btn btn-danger" id="confirmAdminVoidBtn">
+                    <i class="fa-solid fa-ban me-1"></i>
+                    Confirm Cancel/Void
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            'use strict';
+
+            function getAntiForgeryToken() {
+                var tokenEl = document.querySelector('input[name="__RequestVerificationToken"]');
+                return tokenEl ? tokenEl.value : '';
+            }
+
+            // 0. Approve Pending Sale (finalizes sale so Staff can no longer request Cancel/Void)
+            document.querySelectorAll('.btn-approve-sale').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var button = this;
+                    var saleId = parseInt(button.dataset.saleId, 10);
+                    var amount = button.dataset.saleAmount;
+                    if (!saleId || !window.confirm('Approve Sale #' + saleId + ' (₱' + amount + ')? Staff will no longer be able to request cancellation once approved.')) {
+                        return;
+                    }
+
+                    button.disabled = true;
+                    fetch('/Admin/ApproveSale', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'RequestVerificationToken': getAntiForgeryToken()
+                        },
+                        body: JSON.stringify({ saleId: saleId })
+                    })
+                    .then(function (resp) {
+                        return resp.json().then(function (data) {
+                            return { ok: resp.ok, data: data };
+                        });
+                    })
+                    .then(function (result) {
+                        if (result.ok && result.data && result.data.success) {
+                            window.location.reload();
+                        } else {
+                            alert((result.data && result.data.message) || 'Unable to approve this sale.');
+                            button.disabled = false;
+                        }
+                    })
+                    .catch(function () {
+                        alert('Network error while approving the sale.');
+                        button.disabled = false;
+                    });
+                });
+            });
+
+            // 1. Review Pending Cancellation Request (Approve / Reject)
+            var reviewModalEl = document.getElementById('reviewCancellationModal');
+            if (reviewModalEl) {
+                var reviewModal = new bootstrap.Modal(reviewModalEl);
+                var reqIdInput = document.getElementById('reviewRequestId');
+                var decisionInput = document.getElementById('reviewDecision');
+                var saleInfoEl = document.getElementById('reviewSaleInfo');
+                var reqByEl = document.getElementById('reviewRequestedBy');
+                var reqAtEl = document.getElementById('reviewRequestedAt');
+                var reasonEl = document.getElementById('reviewReason');
+                var confirmMsgEl = document.getElementById('reviewConfirmMessage');
+                var notesInput = document.getElementById('reviewNotesInput');
+                var reviewErrorEl = document.getElementById('reviewModalError');
+                var confirmReviewBtn = document.getElementById('confirmReviewBtn');
+
+                document.querySelectorAll('.btn-review-cancellation').forEach(function (btn) {
+                    btn.addEventListener('click', function () {
+                        var requestId = this.dataset.requestId;
+                        var decision = this.dataset.decision;
+                        var saleId = this.dataset.saleId;
+                        var amount = this.dataset.saleAmount;
+
+                        reqIdInput.value = requestId;
+                        decisionInput.value = decision;
+                        saleInfoEl.textContent = 'Sale #' + saleId + ' (₱' + amount + ')';
+                        reqByEl.textContent = this.dataset.requestedBy || 'Staff';
+                        reqAtEl.textContent = this.dataset.requestedAt || '';
+                        reasonEl.textContent = this.dataset.reason || '';
+                        notesInput.value = '';
+                        reviewErrorEl.style.display = 'none';
+                        reviewErrorEl.textContent = '';
+                        confirmReviewBtn.disabled = false;
+
+                        if (decision === 'Approve') {
+                            document.getElementById('reviewCancellationModalLabel').textContent = 'Approve Cancellation Request';
+                            confirmMsgEl.textContent = 'Approving this request will mark Sale #' + saleId + ' as voided/cancelled while preserving the original transaction history.';
+                            confirmReviewBtn.className = 'btn btn-success';
+                            confirmReviewBtn.innerHTML = '<i class="fa-solid fa-check me-1"></i> Approve Cancellation';
+                        } else {
+                            document.getElementById('reviewCancellationModalLabel').textContent = 'Reject Cancellation Request';
+                            confirmMsgEl.textContent = 'Rejecting this request will keep Sale #' + saleId + ' active.';
+                            confirmReviewBtn.className = 'btn btn-danger';
+                            confirmReviewBtn.innerHTML = '<i class="fa-solid fa-xmark me-1"></i> Reject Request';
+                        }
+
+                        reviewModal.show();
+                    });
+                });
+
+                confirmReviewBtn.addEventListener('click', function () {
+                    var requestId = parseInt(reqIdInput.value, 10);
+                    var decision = decisionInput.value;
+                    var reviewNotes = (notesInput.value || '').trim();
+
+                    confirmReviewBtn.disabled = true;
+                    reviewErrorEl.style.display = 'none';
+
+                    fetch('/Admin/ReviewCancellationRequest', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'RequestVerificationToken': getAntiForgeryToken()
+                        },
+                        body: JSON.stringify({
+                            requestId: requestId,
+                            decision: decision,
+                            reviewNotes: reviewNotes || null
+                        })
+                    })
+                    .then(function (resp) {
+                        return resp.json().then(function (data) {
+                            return { ok: resp.ok, data: data };
+                        });
+                    })
+                    .then(function (result) {
+                        if (result.ok && result.data && result.data.success) {
+                            reviewModal.hide();
+                            window.location.reload();
+                        } else {
+                            reviewErrorEl.textContent = (result.data && result.data.message) || 'Unable to process decision.';
+                            reviewErrorEl.style.display = 'block';
+                            confirmReviewBtn.disabled = false;
+                        }
+                    })
+                    .catch(function () {
+                        reviewErrorEl.textContent = 'Network error while processing cancellation review.';
+                        reviewErrorEl.style.display = 'block';
+                        confirmReviewBtn.disabled = false;
+                    });
+                });
+            }
+
+            // 2. Direct Admin Cancel/Void Sale
+            var voidModalEl = document.getElementById('adminVoidSaleModal');
+            if (voidModalEl) {
+                var voidModal = new bootstrap.Modal(voidModalEl);
+                var voidSaleIdInput = document.getElementById('voidSaleIdInput');
+                var voidSaleLabel = document.getElementById('voidSaleLabel');
+                var voidReasonInput = document.getElementById('voidSaleReasonInput');
+                var voidErrorEl = document.getElementById('voidModalError');
+                var confirmVoidBtn = document.getElementById('confirmAdminVoidBtn');
+
+                document.querySelectorAll('.btn-admin-void').forEach(function (btn) {
+                    btn.addEventListener('click', function () {
+                        var saleId = this.dataset.saleId;
+                        var amount = this.dataset.saleAmount;
+
+                        voidSaleIdInput.value = saleId;
+                        voidSaleLabel.textContent = 'Sale #' + saleId + ' (₱' + amount + ')';
+                        voidReasonInput.value = '';
+                        voidErrorEl.style.display = 'none';
+                        voidErrorEl.textContent = '';
+                        confirmVoidBtn.disabled = false;
+                        voidModal.show();
+                    });
+                });
+
+                confirmVoidBtn.addEventListener('click', function () {
+                    var saleId = parseInt(voidSaleIdInput.value, 10);
+                    var reason = (voidReasonInput.value || '').trim();
+
+                    if (reason.length < 3) {
+                        voidErrorEl.textContent = 'Please provide a void reason of at least 3 characters.';
+                        voidErrorEl.style.display = 'block';
+                        voidReasonInput.focus();
+                        return;
+                    }
+
+                    confirmVoidBtn.disabled = true;
+                    voidErrorEl.style.display = 'none';
+
+                    fetch('/Admin/VoidSale', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'RequestVerificationToken': getAntiForgeryToken()
+                        },
+                        body: JSON.stringify({ saleId: saleId, reason: reason })
+                    })
+                    .then(function (resp) {
+                        return resp.json().then(function (data) {
+                            return { ok: resp.ok, data: data };
+                        });
+                    })
+                    .then(function (result) {
+                        if (result.ok && result.data && result.data.success) {
+                            voidModal.hide();
+                            window.location.reload();
+                        } else {
+                            voidErrorEl.textContent = (result.data && result.data.message) || 'Unable to void this sale.';
+                            voidErrorEl.style.display = 'block';
+                            confirmVoidBtn.disabled = false;
+                        }
+                    })
+                    .catch(function () {
+                        voidErrorEl.textContent = 'Network error while voiding the sale.';
+                        voidErrorEl.style.display = 'block';
+                        confirmVoidBtn.disabled = false;
+                    });
+                });
+            }
+        }());
+    </script>
+}

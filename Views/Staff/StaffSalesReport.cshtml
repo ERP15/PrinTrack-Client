@@ -1,0 +1,352 @@
+@model List<PrintTrack.Models.Sales>
+
+@{
+    ViewData["Title"] = "Sales Report";
+}
+
+<div class="container-fluid mt-4">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold">
+                <i class="fa-solid fa-chart-line text-success"></i>
+                Sales Report
+            </h2>
+            <p class="text-muted">
+                Monitor sales transactions and generate reports.
+            </p>
+        </div>
+
+        <button type="submit"
+                id="staffExportPdfBtn"
+                form="filterForm"
+                formaction="@Url.Action("StaffSalesReportPDF", "Staff")"
+                formmethod="get"
+                formtarget="_blank"
+                class="btn btn-danger">
+
+            <i class="fa-solid fa-file-pdf"></i>
+            Export PDF
+
+        </button>
+
+    </div>
+
+    <!-- Statistics -->
+    <div class="row mt-4">
+        <div class="col-md-3">
+            <div class="stat-card">
+                <div class="stat-icon"><i class="fa-solid fa-peso-sign"></i></div>
+                <div class="stat-number">₱@ViewBag.TotalSales</div>
+                <div class="stat-label">Total Sales</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stat-card success">
+                <div class="stat-icon"><i class="fa-solid fa-receipt"></i></div>
+                <div class="stat-number">@ViewBag.TransactionCount</div>
+                <div class="stat-label">Transactions</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stat-card warning">
+                <div class="stat-icon"><i class="fa-solid fa-chart-column"></i></div>
+                <div class="stat-number">₱@ViewBag.AverageSale</div>
+                <div class="stat-label">Average Sale</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stat-card">
+                <div class="stat-icon"><i class="fa-solid fa-calendar-day"></i></div>
+                <div class="stat-number">₱@ViewBag.TodaySales</div>
+                <div class="stat-label">Today's Sales</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Payment Method Summary -->
+    <div class="row mt-4">
+        <div class="col-md-4">
+            <div class="stat-card success">
+                <div class="stat-icon"><i class="fa-solid fa-money-bill-wave"></i></div>
+                <div class="stat-number">₱@ViewBag.CashSales</div>
+                <div class="stat-label">Cash Sales</div>
+                <div class="stat-sub">@ViewBag.CashTransactions</div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="stat-card">
+                <div class="stat-icon"><i class="fa-solid fa-mobile-screen-button"></i></div>
+                <div class="stat-number">₱@ViewBag.GCashSales</div>
+                <div class="stat-label">GCash Sales</div>
+                <div class="stat-sub">@ViewBag.GCashTransactions</div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="stat-card warning">
+                <div class="stat-icon"><i class="fa-solid fa-credit-card"></i></div>
+                <div class="stat-number">₱@ViewBag.CreditSales</div>
+                <div class="stat-label">Credit Sales</div>
+                <div class="stat-sub">@ViewBag.CreditTransactions</div>
+            </div>
+        </div>
+    </div>
+
+
+
+
+
+    <!-- Filter -->
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-header bg-white">
+            <h5 class="mb-0">
+                <i class="fa-solid fa-filter text-success"></i>
+                Filter Sales
+            </h5>
+        </div>
+
+        <div class="card-body">
+            @{
+                var selectedMethod = ViewBag.PaymentMethod?.ToString() ?? "";
+            }
+
+            <form method="get"
+                  id="filterForm"
+                  action="@Url.Action("StaffSalesReport", "Staff")">
+
+                <div class="row g-3 align-items-end">
+
+                    <!-- Start Date -->
+                    <div class="col-md-3">
+                        <label for="startDate" class="form-label">
+                            Start Date
+                        </label>
+
+                        <input type="date"
+                               class="form-control"
+                               id="startDate"
+                               name="startDate"
+                               value="@(ViewBag.StartDate?.ToString("yyyy-MM-dd") ?? "")" />
+                    </div>
+
+                    <!-- End Date -->
+                    <div class="col-md-3">
+                        <label for="endDate" class="form-label">
+                            End Date
+                        </label>
+
+                        <input type="date"
+                               class="form-control"
+                               id="endDate"
+                               name="endDate"
+                               value="@(ViewBag.EndDate?.ToString("yyyy-MM-dd") ?? "")" />
+                    </div>
+
+                    <!-- Payment Method -->
+                    <div class="col-md-3">
+                        <label for="paymentMethod" class="form-label">
+                            Payment Method
+                        </label>
+
+                        <select name="paymentMethod"
+                                id="paymentMethod"
+                                class="form-select">
+
+                            <option value=""
+                                    selected="@(string.IsNullOrWhiteSpace(selectedMethod) ? "selected" : null)">
+                                All Payment Methods
+                            </option>
+
+                            <option value="Cash"
+                                    selected="@(selectedMethod == "Cash" ? "selected" : null)">
+                                Cash
+                            </option>
+
+                            <option value="GCash"
+                                    selected="@(selectedMethod == "GCash" ? "selected" : null)">
+                                GCash
+                            </option>
+
+                            <option value="Credit"
+                                    selected="@(selectedMethod == "Credit" ? "selected" : null)">
+                                Credit
+                            </option>
+
+                        </select>
+                    </div>
+
+                    <!-- Filter Button -->
+                    <div class="col-md-3 d-flex gap-2">
+                        <button type="submit" class="btn btn-success flex-fill">
+                            <i class="fa-solid fa-filter me-1"></i>
+                            Apply Filters
+                        </button>
+                        <a href="@Url.Action("StaffSalesReport", "Staff")" class="btn btn-secondary">
+                            <i class="fa-solid fa-rotate-left me-1"></i>
+                            Clear
+                        </a>
+                    </div>
+
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Warning Message -->
+    @if (ViewBag.StartDate == null && ViewBag.EndDate == null)
+    {
+        <div class="alert alert-warning alert-dismissible fade show" role="alert">
+            <i class="fa-solid fa-exclamation-triangle me-2"></i>
+            <strong>No filter applied!</strong> Please select a date range to filter the sales reports.
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    }
+
+    <!-- Sales Table -->
+    <div class="card shadow-sm border-0">
+        <div class="card-header bg-success text-dark">
+            <h5 class="mb-0">
+                <i class="fa-solid fa-table"></i>
+                Sales Transactions
+            </h5>
+        </div>
+        <div class="card-body">
+            @if (Model != null && Model.Count > 0)
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>Sale ID</th>
+                                <th>Item Name</th>
+                                <th>Category</th>
+                                <th>Service Type</th>
+                                <th>Date</th>
+                                <th>Total</th>
+                                <th>Payment Method</th>
+                                <th>Customer</th>
+                                <th>Due Date</th>
+                                <th>Status</th>
+                                <th>Processed By</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var sale in Model)
+                            {
+                                @foreach (var detail in sale.SalesDetails)
+                                {
+                                    <tr>
+                                        <td>#@sale.SaleID</td>
+                                        <td>
+                                            @if (detail.Item != null)
+                                            {
+                                                @PrintTrack.Services.PaperVariantCatalog.FormatDisplayName(detail.Item)
+                                            }
+                                            else if (!string.IsNullOrEmpty(detail.ServiceType))
+                                            {
+                                                @detail.ServiceType
+                                            }
+                                            else
+                                            {
+                                                @detail.ItemName
+                                            }
+                                        </td>
+                                        <td>
+                                            @if (detail.Item?.Category != null)
+                                            {
+                                                @detail.Item.Category
+                                            }
+                                            else if (!string.IsNullOrEmpty(detail.ServiceType))
+                                            {
+                                                <span>Service Item</span>
+                                            }
+                                        </td>
+                                        <td>
+                                            @if (!string.IsNullOrEmpty(detail.ServiceType))
+                                            {
+                                                @switch (detail.ServiceType)
+                                                {
+                                                    case "Printing":
+                                                        <span class="badge bg-info">
+                                                            <i class="fa-solid fa-print me-1"></i>
+                                                            Printing
+                                                        </span>
+                                                        break;
+                                                    case "Photocopy":
+                                                        <span class="badge bg-warning">
+                                                            <i class="fa-solid fa-copy me-1"></i>
+                                                            Photocopy (Xerox)
+                                                        </span>
+                                                        break;
+                                                    case "Lamination":
+                                                        <span class="badge bg-danger">
+                                                            <i class="fa-solid fa-layer-group me-1"></i>
+                                                            Lamination
+                                                        </span>
+                                                        break;
+                                                    case "Wholesale Printing Service":
+                                                        <span class="badge bg-primary">
+                                                            <i class="fa-solid fa-boxes-stacked me-1"></i>
+                                                            Wholesale Printing Service
+                                                        </span>
+                                                        break;
+                                                    default:
+                                                        <span class="badge bg-secondary">Retail</span>
+                                                        break;
+                                                }
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-success">Retail</span>
+                                            }
+                                        </td>
+                                        <td>@sale.TransactionDate.ToString("MMM dd, yyyy HH:mm")</td>
+                                        <td>₱@sale.TotalAmount.ToString("N2")</td>
+                                        <td>
+                                            @if (sale.PaymentMethod == "Cash")
+                                            {
+                                                <span class="badge bg-info">Cash</span>
+                                            }
+                                            else if (sale.PaymentMethod == "GCash")
+                                            {
+                                                <span class="badge bg-primary">GCash</span>
+                                            }
+                                            else if (sale.PaymentMethod == "Credit")
+                                            {
+                                                <span class="badge bg-warning">Credit</span>
+                                            }
+                                        </td>
+                                        <td>@(sale.ClientName ?? "-")</td>
+                                        <td>@(sale.DueDate?.ToString("MMM dd, yyyy") ?? "-")</td>
+                                        <td>
+                                            @if (sale.Reversal != null || string.Equals(sale.ApprovalStatus, "Voided", StringComparison.OrdinalIgnoreCase))
+                                            {
+                                                <span class="badge bg-dark">Voided</span>
+                                            }
+                                            else if (sale.CancellationRequests?.Any(r => r.Status == "Pending") == true)
+                                            {
+                                                <span class="badge bg-warning text-dark">Cancellation Pending</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-success">Approved</span>
+                                            }
+                                        </td>
+                                        <td>@sale.ProcessedByUser?.username</td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            else
+            {
+                <div class="alert alert-info text-center" role="alert">
+                    <i class="fa-solid fa-inbox fa-2x mb-3"></i>
+                    <p>No sales transactions found for the selected date range.</p>
+                </div>
+            }
+        </div>
+    </div>  
+</div>

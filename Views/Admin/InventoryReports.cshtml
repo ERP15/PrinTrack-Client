@@ -1,0 +1,392 @@
+@model List<PrintTrack.Models.Inventory>
+@using PrintTrack.Controllers
+@using PrintTrack.Services
+@{
+    ViewData["Title"] = "Inventory Reports";
+    var selectedStatus = ViewBag.SelectedStatus as string ?? Context.Request.Query["status"].ToString();
+    var selectedCategory = ViewBag.SelectedCategory as string ?? Context.Request.Query["category"].ToString();
+    var categories = ViewBag.Categories as List<string> ?? PaperVariantCatalog.ReportCategories.ToList();
+    var categorySummaries = ViewBag.CategorySummaries as List<AdminController.InventoryCategorySummary>
+        ?? new List<AdminController.InventoryCategorySummary>();
+    var itemServiceGroups = ViewBag.ItemServiceGroups as Dictionary<int, string>
+        ?? new Dictionary<int, string>();
+}
+
+<style>
+    .inventory-category-card {
+        cursor: pointer;
+        user-select: none;
+        position: relative;
+        height: calc(100% - 20px);
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+    }
+
+    .inventory-category-card.is-active {
+        outline: 3px solid rgba(59, 130, 246, 0.85);
+        outline-offset: 3px;
+        transform: translateY(-4px);
+        box-shadow: 0 16px 32px rgba(30, 58, 95, 0.35);
+    }
+
+    .inventory-category-card .category-card-title {
+        font-size: 16px;
+        font-weight: 700;
+        color: #ffffff;
+        margin-bottom: 10px;
+    }
+
+    .inventory-category-card .category-card-meta {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 12px;
+        padding-top: 8px;
+        margin-top: 8px;
+        border-top: 1px solid rgba(255, 255, 255, 0.18);
+        font-size: 13px;
+        color: rgba(255, 255, 255, 0.92);
+    }
+</style>
+
+<div class="container-fluid mt-4">
+    <div class="row">
+        <div class="col-12">
+            <!-- Category Summary Cards -->
+            <div class="row row-cols-1 row-cols-md-5 g-3 mb-2">
+                @foreach (var summary in categorySummaries)
+                {
+                    <div class="col">
+                        <div class="stat-card @summary.CardVariantClass inventory-category-card"
+                             role="button"
+                             tabindex="0"
+                             data-category-filter="@summary.Key"
+                             data-category-name="@summary.Name"
+                             aria-pressed="false">
+                            <div>
+                                <div class="stat-icon"><i class="@summary.IconClass"></i></div>
+                                <div class="category-card-title">@summary.Name</div>
+                                <div class="stat-number mb-0">₱@summary.TotalSales.ToString("N2")</div>
+                                <div class="stat-label">Total Sales</div>
+                            </div>
+                            <div class="category-card-meta">
+                                <span>Total Items</span>
+                                <span class="fw-bold">@summary.TotalItems</span>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <div class="card shadow-sm">
+                <div class="card-header bg-light border-bottom">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <h2 class="mb-0">
+                                <i class="fa-solid fa-boxes-stacked me-2"></i>
+                                Inventory Reports
+                            </h2>
+                            <span id="activeCategoryBadge" class="badge bg-primary" style="font-size: 13px;">All Categories</span>
+                            <button type="button" id="allCategoriesBtn" class="btn btn-sm btn-outline-primary active">
+                                <i class="fa-solid fa-list me-1"></i>
+                                All Categories
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card-body">
+                    <!-- Filter Section -->
+                    <div class="card bg-light mb-4">
+                        <div class="card-header bg-white border-bottom">
+                            <h5 class="mb-0">
+                                <i class="fa-solid fa-filter me-2"></i>
+                                Filter Options
+                            </h5>
+                        </div>
+                        <div class="card-body">
+                            <form method="get" class="row g-3">
+                                <div class="col-md-4">
+                                    <label class="form-label fw-semibold">Status</label>
+                                    <select name="status" class="form-select form-select-sm">
+                                        <option value="">All Statuses</option>
+                                        <option value="Active" selected="@(selectedStatus == "Active" ? "selected" : null)">Active</option>
+                                        <option value="Low Stock" selected="@(selectedStatus == "Low Stock" ? "selected" : null)">Low Stock</option>
+                                        <option value="Out of Stock" selected="@(selectedStatus == "Out of Stock" ? "selected" : null)">Out of Stock</option>
+                                        <option value="Inactive" selected="@(selectedStatus == "Inactive" ? "selected" : null)">Inactive</option>
+                                    </select>
+                                </div>
+
+                                <div class="col-md-4">
+                                    <label class="form-label fw-semibold">Category</label>
+                                    <select name="category" id="reportCategorySelect" class="form-select form-select-sm">
+                                        <option value="">All Categories</option>
+                                        @foreach (var cat in categories)
+                                        {
+                                            <option value="@cat" selected="@(string.Equals(selectedCategory, cat, StringComparison.OrdinalIgnoreCase) ? "selected" : null)">@cat</option>
+                                        }
+                                    </select>
+                                </div>
+
+                                <div class="col-md-4 d-flex align-items-end gap-2">
+                                    <button type="submit" class="btn btn-primary flex-fill">
+                                        <i class="fa-solid fa-search me-1"></i>
+                                        Apply Filter
+                                    </button>
+                                    <a href="@Url.Action("InventoryReports", "Admin")" class="btn btn-secondary">
+                                        <i class="fa-solid fa-rotate-left me-1"></i>
+                                        Clear
+                                    </a>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- Export Section -->
+                    <div class="d-flex justify-content-end gap-2 mb-4">
+                        <a id="inventoryExportPdfBtn"
+                           data-base-url="@Url.Action("InventoryReportPDF", "Admin")"
+                           href="@Url.Action("InventoryReportPDF", "Admin", new { status = selectedStatus, category = selectedCategory })"
+                           class="btn btn-danger btn-sm"
+                           title="Download as PDF file">
+                            <i class="fa-solid fa-file-pdf me-1"></i>
+                            Export to PDF
+                        </a>
+                        <a id="exportExcelBtn"
+                           data-base-url="@Url.Action("ExportInventoryToExcel", "Inventory")"
+                           href="@Url.Action("ExportInventoryToExcel", "Inventory", new { status = selectedStatus, category = selectedCategory })"
+                           class="btn btn-success btn-sm" 
+                           title="Download as Excel file">
+                            <i class="fa-solid fa-file-excel me-1"></i>
+                            Export to Excel
+                        </a>
+                        <a id="exportCsvBtn"
+                           data-base-url="@Url.Action("ExportInventoryToCsv", "Inventory")"
+                           href="@Url.Action("ExportInventoryToCsv", "Inventory", new { status = selectedStatus, category = selectedCategory })"
+                           class="btn btn-info btn-sm" 
+                           title="Download as CSV file">
+                            <i class="fa-solid fa-file-csv me-1"></i>
+                            Export to CSV
+                        </a>
+                    </div>
+
+                    <!-- Table Section -->
+                    <div class="table-responsive">
+                        <table class="table table-hover table-bordered mb-0">
+                            <thead class="table-light">
+                                <tr class="align-middle">
+                                    <th>
+                                        <i class="fa-solid fa-tag me-1"></i>
+                                        Item Name
+                                    </th>
+                                    <th>
+                                        <i class="fa-solid fa-folder me-1"></i>
+                                        Category
+                                    </th>
+                                    <th>
+                                        <i class="fa-solid fa-layer-group me-1"></i>
+                                        Variant
+                                    </th>
+                                    <th class="text-center">
+                                        <i class="fa-solid fa-boxes me-1"></i>
+                                        Quantity
+                                    </th>
+                                    <th class="text-center report-unit-col">Unit</th>
+                                    <th class="text-end">
+                                        <i class="fa-solid fa-peso-sign me-1"></i>
+                                        <span id="reportPriceColHeader">Unit Price</span>
+                                    </th>
+                                    <th class="text-center">
+                                        <i class="fa-solid fa-circle-info me-1"></i>
+                                        Status
+                                    </th>
+                                    <th class="text-center">
+                                        <i class="fa-solid fa-calendar me-1"></i>
+                                        Date Added
+                                    </th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+                                @if (Model != null && Model.Count > 0)
+                                {
+                                    @foreach (var item in Model)
+                                    {
+                                        var variantSummary = PaperVariantCatalog.FormatVariantSummary(item);
+                                        var primaryCategoryKey = itemServiceGroups.TryGetValue(item.ItemID, out var groupKey)
+                                            ? groupKey
+                                            : PaperVariantCatalog.ResolvePrimaryInventoryCategoryKey(item);
+                                        var categoryLabel = PaperVariantCatalog.ResolvePrimaryInventoryCategoryLabel(item);
+                                        var showUnitValue = string.Equals(primaryCategoryKey, "retail", StringComparison.OrdinalIgnoreCase)
+                                            && !string.IsNullOrWhiteSpace(item.Unit);
+                                        <tr class="align-middle inventory-item-row" data-service-groups="@primaryCategoryKey">
+                                            <td class="fw-semibold">@item.ItemName</td>
+                                            <td>@categoryLabel</td>
+                                            <td>@(string.IsNullOrWhiteSpace(variantSummary) ? "-" : variantSummary)</td>
+                                            <td class="text-center">
+                                                <span class="badge bg-primary">@item.Quantity</span>
+                                            </td>
+                                            <td class="text-center report-unit-col">@(showUnitValue ? item.Unit : "-")</td>
+                                            <td class="text-end">₱@item.UnitPrice.ToString("N2")</td>
+                                            <td class="text-center">
+                                                @{
+                                                    var statusClass = item.Status switch
+                                                    {
+                                                        "Active" => "bg-success",
+                                                        "Low Stock" => "bg-warning text-dark",
+                                                        "Out of Stock" => "bg-danger",
+                                                        _ => "bg-secondary"
+                                                    };
+                                                }
+                                                <span class="badge @statusClass">@item.Status</span>
+                                            </td>
+                                            <td class="text-center">@item.DateAdded.ToString("MMM dd, yyyy")</td>
+                                        </tr>
+                                    }
+                                    <tr id="emptyCategoryFilterRow" style="display: none;">
+                                        <td colspan="8" class="text-center text-muted py-4">
+                                            No inventory items found for <strong id="emptyCategoryFilterName"></strong>.
+                                        </td>
+                                    </tr>
+                                }
+                                else
+                                {
+                                    <tr>
+                                        <td colspan="8" class="text-center text-muted py-4">
+                                            <i class="fa-solid fa-inbox me-2"></i>
+                                            No inventory items found
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div> <!-- /.table-responsive -->
+                </div> <!-- /.card-body -->
+            </div> <!-- /.card -->
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+    (function () {
+        'use strict';
+
+        var categoryCards = Array.from(document.querySelectorAll('.inventory-category-card'));
+        var itemRows = Array.from(document.querySelectorAll('.inventory-item-row'));
+        var allCategoriesBtn = document.getElementById('allCategoriesBtn');
+        var activeCategoryBadge = document.getElementById('activeCategoryBadge');
+        var reportPriceColHeader = document.getElementById('reportPriceColHeader');
+        var reportUnitCols = Array.from(document.querySelectorAll('.report-unit-col'));
+        var reportCategorySelect = document.getElementById('reportCategorySelect');
+        var statusSelect = document.querySelector('select[name="status"]');
+        var exportButtons = [
+            document.getElementById('inventoryExportPdfBtn'),
+            document.getElementById('exportExcelBtn'),
+            document.getElementById('exportCsvBtn')
+        ].filter(Boolean);
+        var emptyFilterRow = document.getElementById('emptyCategoryFilterRow');
+        var emptyFilterName = document.getElementById('emptyCategoryFilterName');
+        var currentFilter = 'all';
+
+        var KEY_TO_CATEGORY_LABEL = {
+            retail: 'Retail Products',
+            printing: 'Printing',
+            photocopy: 'Photocopy',
+            lamination: 'Lamination'
+        };
+
+        function updateExportLinks(categoryFilterValue) {
+            var statusVal = statusSelect ? statusSelect.value : '';
+            exportButtons.forEach(function (btn) {
+                var baseUrl = btn.dataset.baseUrl || btn.getAttribute('href').split('?')[0];
+                var params = new URLSearchParams();
+                if (statusVal) params.set('status', statusVal);
+                if (categoryFilterValue) params.set('category', categoryFilterValue);
+                var qs = params.toString();
+                btn.href = qs ? (baseUrl + '?' + qs) : baseUrl;
+            });
+        }
+
+        function applyCategoryFilter(filterKey, filterLabel) {
+            currentFilter = (filterKey || 'all').toLowerCase();
+            var visibleCount = 0;
+
+            itemRows.forEach(function (row) {
+                var rowCat = (row.dataset.serviceGroups || 'retail').trim().toLowerCase();
+                var matches = currentFilter === 'all' || rowCat === currentFilter;
+                row.style.display = matches ? '' : 'none';
+                if (matches) {
+                    visibleCount++;
+                }
+            });
+
+            var isServiceCategory = (currentFilter === 'printing' || currentFilter === 'photocopy' || currentFilter === 'lamination');
+            reportUnitCols.forEach(function (col) {
+                col.style.display = isServiceCategory ? 'none' : '';
+            });
+            if (reportPriceColHeader) {
+                reportPriceColHeader.textContent = isServiceCategory ? 'Unit Price per Piece' : 'Unit Price';
+            }
+
+            var exportCategoryParam = currentFilter === 'all' ? '' : (KEY_TO_CATEGORY_LABEL[currentFilter] || filterLabel || '');
+            if (reportCategorySelect) {
+                reportCategorySelect.value = exportCategoryParam;
+            }
+            updateExportLinks(exportCategoryParam);
+
+            categoryCards.forEach(function (card) {
+                var isSelected = card.dataset.categoryFilter === currentFilter;
+                card.classList.toggle('is-active', isSelected);
+                card.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+            });
+
+            if (allCategoriesBtn) {
+                allCategoriesBtn.classList.toggle('active', currentFilter === 'all');
+            }
+
+            if (activeCategoryBadge) {
+                activeCategoryBadge.textContent = currentFilter === 'all' ? 'All Categories' : (filterLabel || currentFilter);
+            }
+
+            if (emptyFilterRow) {
+                if (visibleCount === 0 && currentFilter !== 'all') {
+                    if (emptyFilterName) {
+                        emptyFilterName.textContent = filterLabel || currentFilter;
+                    }
+                    emptyFilterRow.style.display = '';
+                } else {
+                    emptyFilterRow.style.display = 'none';
+                }
+            }
+        }
+
+        categoryCards.forEach(function (card) {
+            function selectCard() {
+                var key = card.dataset.categoryFilter;
+                var name = card.dataset.categoryName;
+                if (currentFilter === key) {
+                    applyCategoryFilter('all', 'All Categories');
+                } else {
+                    applyCategoryFilter(key, name);
+                }
+            }
+
+            card.addEventListener('click', selectCard);
+            card.addEventListener('keydown', function (e) {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    selectCard();
+                }
+            });
+        });
+
+        if (allCategoriesBtn) {
+            allCategoriesBtn.addEventListener('click', function () {
+                applyCategoryFilter('all', 'All Categories');
+            });
+        }
+    }());
+    </script>
+}

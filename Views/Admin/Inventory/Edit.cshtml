@@ -1,0 +1,152 @@
+@model PrintTrack.Models.Inventory
+@using PrintTrack.Services
+
+@{
+    ViewData["Title"] = "Edit Inventory Item";
+    var originalQuantity = ViewBag.OriginalQuantity is int origQty ? origQty : Model.Quantity;
+    var primaryCategoryKey = PaperVariantCatalog.ResolvePrimaryInventoryCategoryKey(Model);
+    var hideUnitField = primaryCategoryKey is "printing" or "photocopy" or "lamination";
+}
+
+<h2>Edit Inventory Item</h2>
+
+<form asp-action="Edit" id="inventoryForm" data-auto-name="false">
+    <div asp-validation-summary="ModelOnly" class="alert alert-danger"></div>
+    
+    <input type="hidden" asp-for="ItemID" />
+    <input type="hidden" asp-for="CategoryID" />
+    <input type="hidden" asp-for="PaperType" />
+    <input type="hidden" asp-for="IsReorderLevelManuallySet" />
+    <input type="hidden" id="OriginalQuantity" name="originalQuantity" value="@originalQuantity" />
+
+    <!-- 1. Category (Read-only display) -->
+    <div class="mb-3">
+        <label>Category</label>
+        <input type="text"
+               id="FixedCategoryName"
+               class="form-control"
+               value="@Model.Category"
+               data-category-name="@(!string.IsNullOrWhiteSpace(Model.PaperType) ? Model.PaperType : Model.Category)"
+               disabled />
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(Model.PaperType))
+    {
+        <div class="mb-3">
+            <label>Type of Paper</label>
+            <input type="text" class="form-control" value="@Model.PaperType" disabled />
+        </div>
+    }
+
+    <!-- 2. Size: Dynamically filtered per category -->
+    <div class="mb-3" data-field="Size" style="display: none;">
+        <label asp-for="Size">Size <span class="text-danger">*</span></label>
+        <select asp-for="Size" id="Size" class="form-control" data-initial-value="@(Model.Size ?? "")">
+            <option value="">-- Select Size --</option>
+        </select>
+        <span asp-validation-for="Size" class="text-danger"></span>
+    </div>
+
+    <!-- 3. Layer: Visible for Carbonless Paper only -->
+    <div class="mb-3" id="layerDiv" style="display: none;">
+        <label asp-for="Layer">Layer <span class="text-danger">*</span></label>
+        <select asp-for="Layer" id="LayerSelect" class="form-control" data-initial-value="@(Model.Layer ?? "")">
+            <option value="">-- Select Layer --</option>
+        </select>
+        <span asp-validation-for="Layer" class="text-danger"></span>
+    </div>
+
+    <!-- 4. Color: Visible for Bond Paper and Carbonless Paper (filtered by Layer) -->
+    <div class="mb-3" data-field="Color" style="display: none;">
+        <label asp-for="Color">Color <span class="text-danger">*</span></label>
+        <select asp-for="Color" id="Color" class="form-control" data-initial-value="@(Model.Color ?? "")">
+            <option value="">-- Select Color --</option>
+        </select>
+        <span asp-validation-for="Color" class="text-danger"></span>
+    </div>
+
+    <div class="mb-3">
+        <label asp-for="ItemName">Item Name</label>
+        <input asp-for="ItemName" id="ItemName" class="form-control" />
+        <span asp-validation-for="ItemName" class="text-danger"></span>
+    </div>
+
+    <div class="mb-3">
+        <label asp-for="Quantity">Quantity</label>
+        <input asp-for="Quantity" class="form-control" type="number" min="0" />
+        <span asp-validation-for="Quantity" class="text-danger"></span>
+    </div>
+
+    @if (!hideUnitField)
+    {
+        <div class="mb-3">
+            <label asp-for="Unit">Unit</label>
+            <select asp-for="Unit" class="form-control">
+                <option value="Pack" selected>Pack</option>
+            </select>
+            <span asp-validation-for="Unit" class="text-danger"></span>
+        </div>
+    }
+
+    <div class="mb-3">
+        <label asp-for="UnitPrice">@(hideUnitField ? "Unit Price per Piece" : "Unit Price")</label>
+        <input asp-for="UnitPrice" class="form-control" type="number" min="0.01" step="0.01" />
+        <span asp-validation-for="UnitPrice" class="text-danger"></span>
+    </div>
+
+    <!-- Reorder Level: Optional Field with Mode Indicator -->
+    <div class="mb-3">
+        <label for="ReorderLevelInput">
+            Reorder Level 
+            @if (Model.IsReorderLevelManuallySet)
+            {
+                <span class="badge bg-info">Manual</span>
+            }
+            else
+            {
+                <span class="badge bg-secondary">Auto (20%)</span>
+            }
+        </label>
+        <input id="ReorderLevelInput"
+               name="ReorderLevel"
+               class="form-control" 
+               type="number" 
+               min="0" 
+               step="1"
+               value="@Model.ReorderLevel"
+               placeholder="Leave empty for auto-calculation (20% of quantity)" />
+        <small class="form-text text-muted">
+            @if (Model.IsReorderLevelManuallySet)
+            {
+                <strong>Current Mode: Manual</strong> 
+            }
+            else
+            {
+                <strong>Current Mode: Auto</strong> 
+            }
+        </small>
+    </div>
+
+    <div class="mb-3">
+        <label>Status</label>
+        <input type="text" class="form-control" value="@Model.Status" disabled />
+        <small class="form-text text-muted">Status is automatically determined based on quantity and reorder level.</small>
+    </div>
+
+    <div class="d-flex gap-2">
+        <button type="submit" class="btn btn-primary">
+            <i class="fa-solid fa-floppy-disk me-1"></i> Update
+        </button>
+        <a asp-action="InventoryItems" class="btn btn-secondary">
+            <i class="fa-solid fa-xmark me-1"></i> Cancel
+        </a>
+    </div>
+</form>
+
+@section Scripts {
+    @{await Html.RenderPartialAsync("_ValidationScriptsPartial");}
+    <script>
+        window.paperVariantCatalog = @Html.Raw(Json.Serialize(ViewBag.PaperVariantCatalog ?? new Dictionary<string, object>()));
+    </script>
+    <script src="~/js/module/inventory-form.js"></script>
+}

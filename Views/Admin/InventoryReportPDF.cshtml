@@ -1,0 +1,85 @@
+@model List<PrintTrack.Models.Inventory>
+@using PrintTrack.Services
+@{
+    Layout = null;
+}
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>PrintTrack Inventory Report</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; color: #1f2937; font-size: 10px; margin: 0; }
+        .page-container { padding: 18px; }
+        h1 { color: #1e3a8a; font-size: 22px; margin: 0; }
+        .header { border-bottom: 2px solid #1e3a8a; margin-bottom: 14px; padding-bottom: 9px; }
+        .header p { color: #6b7280; margin: 4px 0 0; }
+        table { border-collapse: collapse; margin-top: 12px; width: 100%; table-layout: fixed; }
+        thead { display: table-header-group; }
+        th { background: #1e3a8a; color: #fff; padding: 6px 4px; text-align: left; font-size: 9px; }
+        td { border: 1px solid #d1d5db; padding: 5px 4px; overflow-wrap: break-word; }
+        tbody tr:nth-child(even) { background: #f9fafb; }
+        tr { page-break-inside: avoid; }
+        .number { text-align: right; }
+        .center { text-align: center; }
+        .empty { border: 1px solid #d1d5db; padding: 20px; text-align: center; color: #6b7280; }
+    </style>
+</head>
+<body>
+    <div class="page-container">
+        <div class="header">
+            <h1>Inventory Report</h1>
+            <p>Generated on @DateTime.Now.ToString("MMM dd, yyyy HH:mm")</p>
+        </div>
+        @if (Model == null || Model.Count == 0)
+        {
+            <div class="empty">No inventory items found</div>
+        }
+        else
+        {
+            <table>
+                <thead>
+                    <tr>
+                        <th>Item ID</th>
+                        <th>Item Name</th>
+                        <th>Category</th>
+                        <th>Size</th>
+                        <th>Layer</th>
+                        <th>Color</th>
+                        <th class="center">Quantity</th>
+                        <th class="center">Unit</th>
+                        <th class="number">Unit Price</th>
+                        <th class="center">Reorder Level</th>
+                        <th class="center">Status</th>
+                        <th class="center">Date Added</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in Model)
+                    {
+                        var categoryLabel = PaperVariantCatalog.ResolvePrimaryInventoryCategoryLabel(item);
+                        var unitDisplay = string.Equals(categoryLabel, "Retail Products", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(item.Unit)
+                            ? item.Unit
+                            : "-";
+                        <tr>
+                            <td>@item.ItemID</td>
+                            <td>@item.ItemName</td>
+                            <td>@categoryLabel</td>
+                            <td>@(item.Size ?? "N/A")</td>
+                            <td>@(item.Layer ?? "N/A")</td>
+                            <td>@(item.Color ?? "N/A")</td>
+                            <td class="center">@item.Quantity</td>
+                            <td class="center">@unitDisplay</td>
+                            <td class="number">₱@item.UnitPrice.ToString("N2")</td>
+                            <td class="center">@item.ReorderLevel</td>
+                            <td class="center">@item.Status</td>
+                            <td class="center">@item.DateAdded.ToString("MMM dd, yyyy")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+</body>
+</html>

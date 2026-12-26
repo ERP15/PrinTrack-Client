@@ -1,0 +1,8 @@
+{
+  "appService.zipIgnorePattern": [
+    "venv/**",
+    "venv.old/**",
+    "__pycache__/**",
+    ".env"
+  ]
+}
