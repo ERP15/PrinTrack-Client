@@ -55,16 +55,33 @@ namespace PrintTrack.Services
                 }
 
                 var requestBody = new { api_key = _apiKey };
-                var content = new StringContent(
-                    JsonSerializer.Serialize(requestBody),
-                    Encoding.UTF8,
-                    "application/json"
-                );
+                var payloadJson = JsonSerializer.Serialize(requestBody);
 
-                var response = await _httpClient.PostAsync(
-                    $"{_pythonApiUrl}auth/token",
-                    content
-                );
+                HttpResponseMessage? response = null;
+                const int maxAttempts = 3;
+                for (int attempt = 1; attempt <= maxAttempts; attempt++)
+                {
+                    try
+                    {
+                        using var content = new StringContent(payloadJson, Encoding.UTF8, "application/json");
+                        response = await _httpClient.PostAsync($"{_pythonApiUrl}auth/token", content);
+                        break;
+                    }
+                    catch (HttpRequestException) when (attempt < maxAttempts)
+                    {
+                        _logger.LogWarning(
+                            "Python API not reachable yet on attempt {Attempt}/{MaxAttempts}. Retrying...",
+                            attempt,
+                            maxAttempts
+                        );
+                        await Task.Delay(TimeSpan.FromSeconds(1.5));
+                    }
+                }
+
+                if (response == null)
+                {
+                    throw new HttpRequestException($"Unable to reach Python API at {_pythonApiUrl}auth/token");
+                }
 
                 var jsonResponse = await response.Content.ReadAsStringAsync();
                 if (!response.IsSuccessStatusCode)

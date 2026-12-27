@@ -175,10 +175,13 @@ namespace PrintTrack.Controllers
                     wholesaleItem.ItemName,
                     wholesaleItem.Size,
                     wholesaleItem.Color);
-                if (extracted.Changed)
+                if (string.IsNullOrWhiteSpace(wholesaleItem.Size) && !string.IsNullOrWhiteSpace(extracted.Size))
                 {
-                    wholesaleItem.ItemName = extracted.CleanItemName;
                     wholesaleItem.Size = extracted.Size;
+                    migratedWholesaleItems = true;
+                }
+                if (string.IsNullOrWhiteSpace(wholesaleItem.Color) && !string.IsNullOrWhiteSpace(extracted.Color))
+                {
                     wholesaleItem.Color = extracted.Color;
                     migratedWholesaleItems = true;
                 }
@@ -287,7 +290,7 @@ namespace PrintTrack.Controllers
                     item.Color);
 
                 category = await GetOrCreateSystemCategoryAsync("Wholesale Printing Service");
-                item.ItemName = extracted.CleanItemName;
+                item.ItemName = (item.ItemName ?? string.Empty).Trim();
                 item.CategoryID = category.CategoryID;
                 item.Category = "Wholesale Printing Service";
                 item.PaperType = null;
@@ -308,7 +311,7 @@ namespace PrintTrack.Controllers
                     Color = extracted.Color,
                     VariantKey = null,
                     VariantSummary = PaperVariantCatalog.FormatVariantSummary(extracted.Size, null, extracted.Color),
-                    SuggestedItemName = extracted.CleanItemName
+                    SuggestedItemName = item.ItemName
                 };
             }
             else if (formCategory is "printing" or "photocopy")
@@ -688,7 +691,7 @@ namespace PrintTrack.Controllers
                             item.ItemName,
                             validated.Size,
                             validated.Color);
-                        item.ItemName = extracted.CleanItemName;
+                        item.ItemName = (item.ItemName ?? string.Empty).Trim();
                         normalizedVariant = new NormalizedPaperVariant
                         {
                             CategoryName = category.CategoryName,
@@ -697,7 +700,7 @@ namespace PrintTrack.Controllers
                             Color = extracted.Color,
                             VariantKey = null,
                             VariantSummary = PaperVariantCatalog.FormatVariantSummary(extracted.Size, validated.Layer, extracted.Color),
-                            SuggestedItemName = extracted.CleanItemName
+                            SuggestedItemName = item.ItemName
                         };
                     }
                     else

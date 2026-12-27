@@ -26,9 +26,6 @@
         : 0;
 }
 
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.min.css">
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.min.js"></script>
-
 <div class="container-fluid">
     <div class="analytics-header">
         <h1><i class="fas fa-chart-line"></i> Analytics Dashboard</h1>
@@ -37,11 +34,8 @@
     <!-- Filter Bar -->
     @if (ViewBag.SelectedPeriod != null)
     {
-        var todayMax = DateTime.Today.ToString("yyyy-MM-dd");
-        var startDateError = ViewBag.StartDateError as string;
-        var endDateError = ViewBag.EndDateError as string;
         <div class="filter-bar">
-            <form method="get" id="analyticsFilterForm" action="@Url.Action("AnalyticDashboard", "Analytics")" class="d-flex gap-2 flex-wrap align-items-start w-100" novalidate>
+            <form method="get" action="@Url.Action("AnalyticDashboard", "Analytics")" class="d-flex gap-2 flex-wrap align-items-center w-100">
                 <select id="periodFilter" name="period" class="form-control" style="max-width: 150px;">
                     <option value="today" selected="@(isToday ? "selected" : null)">Today</option>
                     <option value="week" selected="@(isWeek ? "selected" : null)">Last 7 Days</option>
@@ -49,25 +43,19 @@
                     <option value="custom" selected="@(isCustom ? "selected" : null)">Custom Range</option>
                 </select>
 
-                <span class="text-muted align-self-center">From</span>
+                <span class="text-muted">From</span>
 
-                <div style="max-width: 170px;">
-                    <input type="date" id="startDate" name="startDate" class="form-control @(!string.IsNullOrEmpty(startDateError) ? "is-invalid" : "")" style="max-width: 150px;" max="@todayMax" value="@ViewBag.StartDate" />
-                    <div class="text-danger small mt-1 date-filter-error" data-error-for="startDate" style="display:@(string.IsNullOrEmpty(startDateError) ? "none" : "block");">@startDateError</div>
-                </div>
+                <input type="date" id="startDate" name="startDate" class="form-control" style="max-width: 150px;" value="@ViewBag.StartDate" />
 
-                <span class="text-muted align-self-center">To</span>
+                <span class="text-muted">To</span>
 
-                <div style="max-width: 170px;">
-                    <input type="date" id="endDate" name="endDate" class="form-control @(!string.IsNullOrEmpty(endDateError) ? "is-invalid" : "")" style="max-width: 150px;" max="@todayMax" value="@ViewBag.EndDate" />
-                    <div class="text-danger small mt-1 date-filter-error" data-error-for="endDate" style="display:@(string.IsNullOrEmpty(endDateError) ? "none" : "block");">@endDateError</div>
-                </div>
+                <input type="date" id="endDate" name="endDate" class="form-control" style="max-width: 150px;" value="@ViewBag.EndDate" />
 
                 <button type="submit" class="btn btn-primary">
                     <i class="fas fa-check-circle"></i> Apply
                 </button>
 
-                <a id="clearAnalyticsFiltersBtn" href="@Url.Action("AnalyticDashboard", "Analytics")" class="btn btn-secondary">
+                <a href="@Url.Action("AnalyticDashboard", "Analytics")" class="btn btn-secondary">
                     <i class="fas fa-rotate-left"></i> Clear
                 </a>
 
@@ -548,21 +536,9 @@
         });
     </script>
 
-    <!-- PDF Export Handler & Date Filter Validation -->
+    <!-- PDF Export Handler -->
     <script>
-        (function () {
-            if (typeof DateFilterValidator !== 'undefined') {
-                DateFilterValidator.init({
-                    form: '#analyticsFilterForm',
-                    periodSelector: '#periodFilter',
-                    clearSelector: '#clearAnalyticsFiltersBtn',
-                    requireAtLeastOneFilter: false
-                });
-            }
-        }());
-
         function exportPDF() {
-            const form = document.getElementById("analyticsFilterForm");
             const periodElement = document.getElementById("periodFilter");
             const startDateElement = document.getElementById("startDate");
             const endDateElement = document.getElementById("endDate");
@@ -572,13 +548,21 @@
                 return;
             }
 
-            if (form && form._dateFilterValidator && !form._dateFilterValidator.validate({ forExport: true })) {
-                return;
-            }
-
             const period = periodElement.value;
             const startDate = startDateElement?.value || "";
             const endDate = endDateElement?.value || "";
+
+            if (period === "custom") {
+                if (!startDate || !endDate) {
+                    alert("Please select both start and end dates for custom range.");
+                    return;
+                }
+
+                if (startDate > endDate) {
+                    alert("Start date must be before end date.");
+                    return;
+                }
+            }
 
             const baseUrl = '@Url.Action("ExportAnalyticsToPDF", "Analytics")';
             const params = new URLSearchParams();

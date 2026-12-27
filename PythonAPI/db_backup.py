@@ -161,7 +161,7 @@ def _extract_db_params(db_config):
     port = str(db_config.get("port", db_config.get("Port", "3306")))
     user = db_config.get("User", db_config.get("Uid", db_config.get("User Id", "root")))
     password = db_config.get("Password", db_config.get("Pwd", ""))
-    database = db_config.get("Database", "printtrackdb")
+    database = db_config.get("Database", "PrinTrack_clientdb")
     return host, port, user, password, database
 
 

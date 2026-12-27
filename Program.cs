@@ -93,9 +93,15 @@ using (var scope = app.Services.CreateScope())
     await dbContext.Database.MigrateAsync();
 }
 
-var pythonExcutable = GetPythonExecutable();
+var pythonApiDir = Path.Combine(app.Environment.ContentRootPath, "PythonAPI");
+if (!Directory.Exists(pythonApiDir))
+{
+    pythonApiDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "PythonAPI"));
+}
 
-var pythonAPIPath = Path.Combine(AppContext.BaseDirectory,"..","..","..","PythonAPI","app.py");
+var pythonExcutable = GetPythonExecutable(pythonApiDir);
+
+var pythonAPIPath = Path.Combine(pythonApiDir, "app.py");
 
 var pythonProcess = new Process
 {
@@ -145,7 +151,7 @@ try
             {
                 if (!pythonProcess.HasExited)
                 {
-                    pythonProcess.Kill();
+                    pythonProcess.Kill(entireProcessTree: true);
                     pythonProcess.WaitForExit(5000);
                     Console.WriteLine("PythonAPI process terminated.");
                 }
@@ -319,7 +325,7 @@ finally
     try { 
         if (!pythonProcess.HasExited)
         {
-            pythonProcess.Kill();
+            pythonProcess.Kill(entireProcessTree: true);
             pythonProcess.WaitForExit();
             Console.WriteLine("PythonAPI process terminated.");
         }
@@ -333,7 +339,7 @@ finally
 
 }
 
-static string GetPythonExecutable()
+static string GetPythonExecutable(string scriptDir)
 {
     // Try environment variable first
     var pythonPath = Environment.GetEnvironmentVariable("PYTHON_PATH");
@@ -343,7 +349,6 @@ static string GetPythonExecutable()
     }
 
     // Prefer the venv Python bundled with the PythonAPI — it has all required packages installed
-    var scriptDir = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "PythonAPI");
     string[] venvCandidates = new[]
     {
         Path.GetFullPath(Path.Combine(scriptDir, "venv", "Scripts", "python.exe")),  // Windows venv
