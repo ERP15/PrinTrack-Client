@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using PrintTrack.Models;
 
 namespace PrintTrack.Services
@@ -43,6 +44,191 @@ namespace PrintTrack.Services
         private static readonly string[] CarbonlessTopColors = { "White" };
         private static readonly string[] CarbonlessMiddleBottomColors = { "Yellow", "Blue", "Green", "Pink" };
         private static readonly string[] CarbonlessLayers = { "Top", "Middle", "Bottom" };
+
+        public static readonly string[] CarbonlessBookletSizes =
+        {
+            "1/4 Long",
+            "1/3 Long",
+            "1/2 Short",
+            "1/2 Long",
+            "1 Whole Short"
+        };
+
+        public static readonly string[] CarbonlessBookletPlies =
+        {
+            "50X2",
+            "50X3",
+            "50X4",
+            "50X5"
+        };
+
+        public static readonly IReadOnlyDictionary<string, decimal> DefaultCarbonlessBookletPrices =
+            new Dictionary<string, decimal>(StringComparer.Ordinal)
+            {
+                // 1/4 Long
+                ["Carbonless 1/4 Long 50X2"] = 50.00m,
+                ["Carbonless 1/4 Long 50X3"] = 55.00m,
+                ["Carbonless 1/4 Long 50X4"] = 70.00m,
+                ["Carbonless 1/4 Long 50X5"] = 80.00m,
+
+                // 1/3 Long
+                ["Carbonless 1/3 Long 50X2"] = 55.00m,
+                ["Carbonless 1/3 Long 50X3"] = 60.00m,
+                ["Carbonless 1/3 Long 50X4"] = 70.00m,
+                ["Carbonless 1/3 Long 50X5"] = 90.00m,
+
+                // 1/2 Short
+                ["Carbonless 1/2 Short 50X2"] = 80.00m,
+                ["Carbonless 1/2 Short 50X3"] = 85.00m,
+                ["Carbonless 1/2 Short 50X4"] = 90.00m,
+                ["Carbonless 1/2 Short 50X5"] = 125.00m,
+
+                // 1/2 Long
+                ["Carbonless 1/2 Long 50X2"] = 85.00m,
+                ["Carbonless 1/2 Long 50X3"] = 95.00m,
+                ["Carbonless 1/2 Long 50X4"] = 110.00m,
+                ["Carbonless 1/2 Long 50X5"] = 125.00m,
+
+                // 1 Whole Short
+                ["Carbonless 1 Whole Short 50X2"] = 150.00m,
+                ["Carbonless 1 Whole Short 50X3"] = 175.00m,
+                ["Carbonless 1 Whole Short 50X4"] = 200.00m,
+                ["Carbonless 1 Whole Short 50X5"] = 255.00m
+            };
+
+        public static readonly IReadOnlyDictionary<string, decimal> DefaultCarbonlessBooklet100Prices =
+            new Dictionary<string, decimal>(StringComparer.Ordinal)
+            {
+                // 1/4 Long (100 Bklts)
+                ["Carbonless 1/4 Long 50X2 (100+)"] = 45.00m,
+                ["Carbonless 1/4 Long 50X3 (100+)"] = 55.00m,
+                ["Carbonless 1/4 Long 50X4 (100+)"] = 60.00m,
+                ["Carbonless 1/4 Long 50X5 (100+)"] = 75.00m,
+
+                // 1/3 Long (100 Bklts)
+                ["Carbonless 1/3 Long 50X2 (100+)"] = 55.00m,
+                ["Carbonless 1/3 Long 50X3 (100+)"] = 60.00m,
+                ["Carbonless 1/3 Long 50X4 (100+)"] = 75.00m,
+                ["Carbonless 1/3 Long 50X5 (100+)"] = 90.00m,
+
+                // 1/2 Short (100 Bklts)
+                ["Carbonless 1/2 Short 50X2 (100+)"] = 70.00m,
+                ["Carbonless 1/2 Short 50X3 (100+)"] = 75.00m,
+                ["Carbonless 1/2 Short 50X4 (100+)"] = 85.00m,
+                ["Carbonless 1/2 Short 50X5 (100+)"] = 120.00m,
+
+                // 1/2 Long (100 Bklts)
+                ["Carbonless 1/2 Long 50X2 (100+)"] = 75.00m,
+                ["Carbonless 1/2 Long 50X3 (100+)"] = 90.00m,
+                ["Carbonless 1/2 Long 50X4 (100+)"] = 105.00m,
+                ["Carbonless 1/2 Long 50X5 (100+)"] = 130.00m,
+
+                // 1 Whole Short (100 Bklts)
+                ["Carbonless 1 Whole Short 50X2 (100+)"] = 145.00m,
+                ["Carbonless 1 Whole Short 50X3 (100+)"] = 170.00m,
+                ["Carbonless 1 Whole Short 50X4 (100+)"] = 193.00m,
+                ["Carbonless 1 Whole Short 50X5 (100+)"] = 250.00m
+            };
+
+        public static readonly IReadOnlyDictionary<string, decimal> DefaultWholesaleServicePrices =
+            BuildDefaultWholesaleServicePrices();
+
+        private static IReadOnlyDictionary<string, decimal> BuildDefaultWholesaleServicePrices()
+        {
+            var prices = new Dictionary<string, decimal>(StringComparer.Ordinal);
+            foreach (var size in CarbonlessBookletSizes)
+            {
+                foreach (var ply in CarbonlessBookletPlies)
+                {
+                    var stdKey = BuildCarbonlessBookletOptionKey(size, ply, 10);
+                    if (DefaultCarbonlessBookletPrices.TryGetValue(stdKey, out var stdPrice))
+                    {
+                        prices[stdKey] = stdPrice;
+                    }
+                }
+                foreach (var ply in CarbonlessBookletPlies)
+                {
+                    var bulkKey = BuildCarbonlessBookletOptionKey(size, ply, 100);
+                    if (DefaultCarbonlessBooklet100Prices.TryGetValue(bulkKey, out var bulkPrice))
+                    {
+                        prices[bulkKey] = bulkPrice;
+                    }
+                }
+            }
+            prices["Newsprint - Short"] = 350.00m;
+            prices["Newsprint - Long"] = 420.00m;
+            return prices;
+        }
+
+        public static string BuildCarbonlessBookletOptionKey(string size, string ply, int quantity = 1)
+        {
+            var matchedSize = CarbonlessBookletSizes.FirstOrDefault(s => s.Equals(size?.Trim(), StringComparison.OrdinalIgnoreCase)) ?? size?.Trim() ?? string.Empty;
+            var matchedPly = CarbonlessBookletPlies.FirstOrDefault(p => p.Equals(ply?.Trim(), StringComparison.OrdinalIgnoreCase)) ?? ply?.Trim().ToUpperInvariant() ?? string.Empty;
+            return quantity >= 100
+                ? $"Carbonless {matchedSize} {matchedPly} (100+)"
+                : $"Carbonless {matchedSize} {matchedPly}";
+        }
+
+        public static bool TryGetCarbonlessBookletDefaultPrice(string? size, string? ply, out decimal price)
+        {
+            price = 0m;
+            if (string.IsNullOrWhiteSpace(size) || string.IsNullOrWhiteSpace(ply))
+            {
+                return false;
+            }
+
+            var key = BuildCarbonlessBookletOptionKey(size, ply);
+            return DefaultCarbonlessBookletPrices.TryGetValue(key, out price);
+        }
+
+        public static bool IsCarbonlessBookletVariant(string? size, string? ply)
+        {
+            return !string.IsNullOrWhiteSpace(size) &&
+                   !string.IsNullOrWhiteSpace(ply) &&
+                   CarbonlessBookletSizes.Any(s => s.Equals(size.Trim(), StringComparison.OrdinalIgnoreCase)) &&
+                   CarbonlessBookletPlies.Any(p => p.Equals(ply.Trim(), StringComparison.OrdinalIgnoreCase));
+        }
+
+        public static bool ValidateAndNormalizeWholesaleCarbonlessBooklet(
+            string? rawSize,
+            string? rawPly,
+            out NormalizedPaperVariant normalized,
+            out List<(string Field, string Message)> errors)
+        {
+            errors = new List<(string Field, string Message)>();
+            var sizeInput = rawSize?.Trim();
+            var plyInput = rawPly?.Trim();
+
+            var matchedSize = CarbonlessBookletSizes.FirstOrDefault(s => s.Equals(sizeInput, StringComparison.OrdinalIgnoreCase));
+            if (matchedSize == null)
+            {
+                errors.Add(("Size", $"Please select a valid Carbonless booklet size ({string.Join(", ", CarbonlessBookletSizes)})."));
+            }
+
+            var matchedPly = CarbonlessBookletPlies.FirstOrDefault(p => p.Equals(plyInput, StringComparison.OrdinalIgnoreCase));
+            if (matchedPly == null)
+            {
+                errors.Add(("Layer", $"Please select a valid Carbonless ply/sets option ({string.Join(", ", CarbonlessBookletPlies)})."));
+            }
+
+            var variantSummary = FormatVariantSummary(matchedSize, matchedPly, null);
+            var variantKey = errors.Count == 0
+                ? BuildVariantKey(CarbonlessPaper, matchedSize, matchedPly, null)
+                : null;
+
+            normalized = new NormalizedPaperVariant
+            {
+                CategoryName = CarbonlessPaper,
+                Size = matchedSize,
+                Layer = matchedPly,
+                Color = null,
+                VariantKey = variantKey,
+                VariantSummary = variantSummary,
+                SuggestedItemName = BuildSuggestedItemName(CarbonlessPaper, matchedSize, matchedPly, null)
+            };
+
+            return errors.Count == 0;
+        }
 
         private static readonly IReadOnlyDictionary<string, PaperCategoryRule> RulesByCanonicalName =
             new Dictionary<string, PaperCategoryRule>(StringComparer.OrdinalIgnoreCase)
@@ -185,6 +371,32 @@ namespace PrintTrack.Services
             }
 
             return payload;
+        }
+
+        public static object GetWholesaleCarbonlessBookletCatalogPayload()
+        {
+            var standardPrices = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var size in CarbonlessBookletSizes)
+            {
+                foreach (var ply in CarbonlessBookletPlies)
+                {
+                    var key = $"{size}|{ply}";
+                    if (TryGetCarbonlessBookletDefaultPrice(size, ply, out var stdPrice))
+                    {
+                        standardPrices[key] = stdPrice;
+                    }
+                }
+            }
+
+            return new
+            {
+                categoryName = CarbonlessPaper,
+                sizes = CarbonlessBookletSizes,
+                plies = CarbonlessBookletPlies,
+                unit = "Booklet",
+                standardPrices
+            };
         }
 
         public static bool ValidateAndNormalize(
@@ -411,6 +623,83 @@ namespace PrintTrack.Services
 
             key = ResolvePrimaryInventoryCategoryKey(trimmed);
             return true;
+        }
+
+        private static readonly string[] WholesaleExtractSizes =
+        {
+            "1 Whole Short",
+            "1/4 Long",
+            "1/3 Long",
+            "1/2 Short",
+            "1/2 Long",
+            "Short",
+            "Long",
+            "Legal",
+            "A4",
+            "A3"
+        };
+
+        private static readonly string[] WholesaleExtractColors =
+        {
+            "White",
+            "Yellow",
+            "Blue",
+            "Green",
+            "Pink"
+        };
+
+        public static (string CleanItemName, string? Size, string? Color, bool Changed) ExtractWholesaleColorAndSizeFromItemName(
+            string? rawItemName,
+            string? existingSize,
+            string? existingColor)
+        {
+            var originalName = (rawItemName ?? string.Empty).Trim();
+            var workingName = originalName;
+            var size = string.IsNullOrWhiteSpace(existingSize) ? null : existingSize.Trim();
+            var color = string.IsNullOrWhiteSpace(existingColor) ? null : existingColor.Trim();
+
+            if (!string.IsNullOrWhiteSpace(workingName))
+            {
+                foreach (var candidateSize in WholesaleExtractSizes)
+                {
+                    var pattern = $@"(?<![A-Za-z0-9]){Regex.Escape(candidateSize)}(?![A-Za-z0-9])";
+                    if (Regex.IsMatch(workingName, pattern, RegexOptions.IgnoreCase))
+                    {
+                        if (string.IsNullOrWhiteSpace(size))
+                        {
+                            size = candidateSize;
+                        }
+                        workingName = Regex.Replace(workingName, pattern, " ", RegexOptions.IgnoreCase);
+                        break;
+                    }
+                }
+
+                foreach (var candidateColor in WholesaleExtractColors)
+                {
+                    var pattern = $@"(?<![A-Za-z0-9]){Regex.Escape(candidateColor)}(?![A-Za-z0-9])";
+                    if (Regex.IsMatch(workingName, pattern, RegexOptions.IgnoreCase))
+                    {
+                        if (string.IsNullOrWhiteSpace(color))
+                        {
+                            color = candidateColor;
+                        }
+                        workingName = Regex.Replace(workingName, pattern, " ", RegexOptions.IgnoreCase);
+                        break;
+                    }
+                }
+
+                workingName = Regex.Replace(workingName, @"\s+", " ").Trim();
+                workingName = Regex.Replace(workingName, @"^[\-\/,:()]+|[\-\/,:()]+$", string.Empty).Trim();
+                workingName = Regex.Replace(workingName, @"\s*[\-\/]\s*$", string.Empty).Trim();
+            }
+
+            var cleanName = string.IsNullOrWhiteSpace(workingName) ? originalName : workingName;
+            var changed =
+                !string.Equals(cleanName, originalName, StringComparison.Ordinal) ||
+                !string.Equals(size ?? string.Empty, existingSize?.Trim() ?? string.Empty, StringComparison.Ordinal) ||
+                !string.Equals(color ?? string.Empty, existingColor?.Trim() ?? string.Empty, StringComparison.Ordinal);
+
+            return (cleanName, size, color, changed);
         }
 
         public static string FormatVariantSummary(Inventory? item)

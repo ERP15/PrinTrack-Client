@@ -30,22 +30,18 @@ namespace PrintTrack.Controllers
         {
             "Short", "Long"
         };
-        private static readonly HashSet<string> ValidCarbonlessLayers = new(StringComparer.OrdinalIgnoreCase)
+        private static readonly HashSet<string> ValidCarbonlessBookletSizes = new(
+            PaperVariantCatalog.CarbonlessBookletSizes,
+            StringComparer.OrdinalIgnoreCase);
+        private static readonly HashSet<string> ValidCarbonlessPlies = new(
+            PaperVariantCatalog.CarbonlessBookletPlies,
+            StringComparer.OrdinalIgnoreCase);
+        private static readonly HashSet<string> ValidCarbonlessMiddleBottomColors = new(StringComparer.OrdinalIgnoreCase)
         {
-            "Top", "Middle", "Bottom"
+            "Yellow", "Blue", "Green", "Pink", "N/A"
         };
         private static readonly IReadOnlyDictionary<string, decimal> DefaultWholesalePrices =
-            new Dictionary<string, decimal>(StringComparer.Ordinal)
-            {
-                ["Carbonless Short - Top White"] = 310.00m,
-                ["Carbonless Short - Middle Colored"] = 310.00m,
-                ["Carbonless Short - Bottom Colored"] = 310.00m,
-                ["Carbonless Long - Top White"] = 365.00m,
-                ["Carbonless Long - Middle Colored"] = 365.00m,
-                ["Carbonless Long - Bottom Colored"] = 365.00m,
-                ["Newsprint - Short"] = 100.00m,
-                ["Newsprint - Long"] = 150.00m
-            };
+            PaperVariantCatalog.DefaultWholesaleServicePrices;
         private static readonly HashSet<string> ValidPaperSizes = new(StringComparer.Ordinal)
         {
             "A4", "A3", "Short", "Long", "Legal"
@@ -246,8 +242,46 @@ namespace PrintTrack.Controllers
                         .Where(itemId => itemId.HasValue)
                         .Select(itemId => itemId!.Value);
 
+                    var hasWholesaleItems = cartItems.Any(item => item.ServiceType == "Wholesale Printing Service");
+                    var wholesaleInventoryItems = hasWholesaleItems
+                        ? _context.Inventory
+                            .AsNoTracking()
+                            .Include(i => i.CategoryNavigation)
+                            .ToList()
+                            .Where(i => PaperVariantCatalog.ResolvePrimaryInventoryCategoryKey(i) == "wholesale")
+                            .ToList()
+                        : new List<Inventory>();
+
+                    var wholesaleMatchedItemIds = new List<int>();
+                    if (hasWholesaleItems)
+                    {
+                        foreach (var item in cartItems.Where(i => i.ServiceType == "Wholesale Printing Service"))
+                        {
+                            if (TryGetCarbonlessColorRequirements(item.ServiceDetails, item.Quantity, out var colorReqs))
+                            {
+                                foreach (var req in colorReqs)
+                                {
+                                    var matched = FindMatchingWholesaleCarbonlessItem(wholesaleInventoryItems, req.Layer, req.Color);
+                                    if (matched != null)
+                                    {
+                                        wholesaleMatchedItemIds.Add(matched.ItemID);
+                                    }
+                                }
+                            }
+                            else if (TryGetNewsprintSize(item.ServiceDetails, out var newsprintSize))
+                            {
+                                var matchedNewsprint = FindMatchingWholesaleNewsprintItem(wholesaleInventoryItems, newsprintSize);
+                                if (matchedNewsprint != null)
+                                {
+                                    wholesaleMatchedItemIds.Add(matchedNewsprint.ItemID);
+                                }
+                            }
+                        }
+                    }
+
                     var inventoryIdsToLock = retailItemIds
                         .Concat(requestedPaperItemIds)
+                        .Concat(wholesaleMatchedItemIds)
                         .Distinct()
                         .OrderBy(id => id)
                         .ToList();
@@ -349,24 +383,65 @@ namespace PrintTrack.Controllers
                     {
                         if (line.ServiceType == "Wholesale Printing Service")
                         {
-                            if (!TryGetPaperItemId(line.ServiceDetails, out var wholesalePaperItemId))
+                            if (TryGetCarbonlessColorRequirements(line.ServiceDetails, line.Quantity, out var colorRequirements))
                             {
+                                foreach (var req in colorRequirements)
+                                {
+                                    var matchedWholesaleItem = FindMatchingWholesaleCarbonlessItem(wholesaleInventoryItems, req.Layer, req.Color);
+                                    if (matchedWholesaleItem == null || !lockedInventory.TryGetValue(matchedWholesaleItem.ItemID, out var lockedWholesaleItem))
+                                    {
+                                        continue;
+                                    }
+
+                                    requestedPaperQuantities.TryGetValue(lockedWholesaleItem.ItemID, out var cumulativeWholesaleQty);
+                                    cumulativeWholesaleQty += req.Quantity;
+                                    if (cumulativeWholesaleQty > lockedWholesaleItem.Quantity)
+                                    {
+                                        return Json(new
+                                        {
+                                            success = false,
+                                            message = $"Not enough stock for {lockedWholesaleItem.ItemName} (available: {lockedWholesaleItem.Quantity}, needed: {cumulativeWholesaleQty})."
+                                        });
+                                    }
+
+                                    requestedPaperQuantities[lockedWholesaleItem.ItemID] = cumulativeWholesaleQty;
+                                }
                                 continue;
                             }
 
-                            if (!lockedInventory.TryGetValue(wholesalePaperItemId, out var wholesalePaperItem))
+                            if (TryGetPaperItemId(line.ServiceDetails, out var wholesalePaperItemId))
                             {
-                                return Json(new { success = false, message = "Unable to verify the selected paper stock." });
+                                if (!lockedInventory.TryGetValue(wholesalePaperItemId, out var wholesalePaperItem))
+                                {
+                                    return Json(new { success = false, message = "Unable to verify the selected paper stock." });
+                                }
+
+                                requestedPaperQuantities.TryGetValue(wholesalePaperItemId, out var cumulativeReams);
+                                cumulativeReams += line.Quantity;
+                                if (cumulativeReams > wholesalePaperItem.Quantity)
+                                {
+                                    return Json(new { success = false, message = $"Not enough stock for {wholesalePaperItem.ItemName} (available: {wholesalePaperItem.Quantity}, needed: {cumulativeReams})." });
+                                }
+
+                                requestedPaperQuantities[wholesalePaperItemId] = cumulativeReams;
+                                continue;
                             }
 
-                            requestedPaperQuantities.TryGetValue(wholesalePaperItemId, out var cumulativePacks);
-                            cumulativePacks += line.Quantity;
-                            if (cumulativePacks > wholesalePaperItem.Quantity)
+                            if (TryGetNewsprintSize(line.ServiceDetails, out var matchedNewsprintSize))
                             {
-                                return Json(new { success = false, message = $"Not enough paper stock for {wholesalePaperItem.ItemName}." });
-                            }
+                                var matchedNewsprintItem = FindMatchingWholesaleNewsprintItem(wholesaleInventoryItems, matchedNewsprintSize);
+                                if (matchedNewsprintItem != null && lockedInventory.TryGetValue(matchedNewsprintItem.ItemID, out var lockedNewsprintItem))
+                                {
+                                    requestedPaperQuantities.TryGetValue(lockedNewsprintItem.ItemID, out var cumulativeReams);
+                                    cumulativeReams += line.Quantity;
+                                    if (cumulativeReams > lockedNewsprintItem.Quantity)
+                                    {
+                                        return Json(new { success = false, message = $"Not enough stock for {lockedNewsprintItem.ItemName} (available: {lockedNewsprintItem.Quantity}, needed: {cumulativeReams})." });
+                                    }
 
-                            requestedPaperQuantities[wholesalePaperItemId] = cumulativePacks;
+                                    requestedPaperQuantities[lockedNewsprintItem.ItemID] = cumulativeReams;
+                                }
+                            }
                             continue;
                         }
 
@@ -498,7 +573,11 @@ namespace PrintTrack.Controllers
                         var previousQuantity = inventoryItem.Quantity;
                         inventoryItem.Quantity -= (int)requirement.Value;
                         inventoryItem.Status ??= "Active";
-                        if (inventoryItem.Quantity <= inventoryItem.ReorderLevel)
+                        if (inventoryItem.Quantity <= 0)
+                        {
+                            inventoryItem.Status = "Out of Stock";
+                        }
+                        else if (inventoryItem.Quantity <= inventoryItem.ReorderLevel)
                         {
                             inventoryItem.Status = "Low Stock";
                         }
@@ -819,15 +898,6 @@ namespace PrintTrack.Controllers
                         return false;
                     }
 
-                    if (!TryGetStringProperty(root, "PaperSize", out var rawSize) ||
-                        !ValidWholesaleSizes.Contains(rawSize))
-                    {
-                        errorMessage = "Please select a valid paper size (Short or Long).";
-                        return false;
-                    }
-
-                    var normalizedSize = string.Equals(rawSize, "Short", StringComparison.OrdinalIgnoreCase) ? "Short" : "Long";
-
                     if (!TryGetPositiveIntProperty(root, "WholesaleQuantity", allowString: false, out var wholesaleQty) ||
                         wholesaleQty > MaxServiceUnits)
                     {
@@ -843,89 +913,85 @@ namespace PrintTrack.Controllers
 
                     if (wholesaleType == "Carbonless Print")
                     {
-                        if (!TryGetPositiveIntProperty(root, "PaperType", allowString: true, out var paperItemId))
+                        if (!TryGetStringProperty(root, "PaperSize", out var rawSize) ||
+                            !ValidCarbonlessBookletSizes.Contains(rawSize))
                         {
-                            errorMessage = "Please select a carbonless paper from Wholesale Printing Service inventory.";
+                            errorMessage = $"Please select a valid Carbonless booklet size ({string.Join(", ", PaperVariantCatalog.CarbonlessBookletSizes)}).";
                             return false;
                         }
 
-                        var paperItem = _context.Inventory
-                            .AsNoTracking()
-                            .Include(i => i.CategoryNavigation)
-                            .FirstOrDefault(i =>
-                                i.ItemID == paperItemId &&
-                                (i.Status == null || i.Status == "Active" || i.Status == "Low Stock"));
+                        var normalizedSize = PaperVariantCatalog.CarbonlessBookletSizes
+                            .First(s => s.Equals(rawSize.Trim(), StringComparison.OrdinalIgnoreCase));
 
-                        if (paperItem == null || !IsWholesaleInventoryPaper(paperItem, PaperVariantCatalog.CarbonlessPaper))
+                        if (!TryGetStringProperty(root, "Ply", out var rawPly) ||
+                            !ValidCarbonlessPlies.Contains(rawPly))
                         {
-                            errorMessage = "Selected carbonless paper item is invalid or unavailable.";
+                            errorMessage = $"Please select a valid ply/sets option ({string.Join(", ", PaperVariantCatalog.CarbonlessBookletPlies)}).";
                             return false;
                         }
 
-                        var rawLayer = paperItem.Layer?.Trim();
-                        if (string.IsNullOrWhiteSpace(rawLayer) && TryGetStringProperty(root, "PaperLayer", out var submittedLayer))
-                        {
-                            rawLayer = submittedLayer;
-                        }
+                        var normalizedPly = PaperVariantCatalog.CarbonlessBookletPlies
+                            .First(p => p.Equals(rawPly.Trim(), StringComparison.OrdinalIgnoreCase));
 
-                        if (string.IsNullOrWhiteSpace(rawLayer) || !ValidCarbonlessLayers.Contains(rawLayer))
+                        var plyMultiplier = normalizedPly switch
                         {
-                            errorMessage = "Selected carbonless paper must specify a valid layer (Top, Middle, or Bottom).";
+                            "50X2" => 2L,
+                            "50X3" => 3L,
+                            "50X4" => 4L,
+                            "50X5" => 5L,
+                            _ => 2L
+                        };
+
+                        if (!TryGetStringProperty(root, "TopColor", out var topColor) || string.IsNullOrWhiteSpace(topColor))
+                        {
+                            errorMessage = "Please select a Top Color (or N/A).";
                             return false;
                         }
 
-                        var normalizedLayer = rawLayer.Equals("Top", StringComparison.OrdinalIgnoreCase)
-                            ? "Top"
-                            : rawLayer.Equals("Middle", StringComparison.OrdinalIgnoreCase)
-                                ? "Middle"
-                                : "Bottom";
-
-                        var paperColor = TryGetStringProperty(root, "PaperColor", out var submittedColor)
-                            ? submittedColor
-                            : (paperItem.Color ?? string.Empty).Trim();
-
-                        if (!PaperVariantCatalog.ValidateAndNormalize(
-                                PaperVariantCatalog.CarbonlessPaper,
-                                normalizedSize,
-                                normalizedLayer,
-                                paperColor,
-                                out var validatedCarbonless,
-                                out var carbonlessErrors))
+                        if (!TryGetStringProperty(root, "BottomColor", out var bottomColor) ||
+                            !ValidCarbonlessMiddleBottomColors.Contains(bottomColor))
                         {
-                            errorMessage = carbonlessErrors.FirstOrDefault().Message
-                                ?? "Invalid carbonless paper variant selected.";
+                            errorMessage = "Please select a valid Bottom Color (Yellow, Blue, Green, Pink, or N/A).";
                             return false;
                         }
 
-                        normalizedSize = validatedCarbonless.Size ?? normalizedSize;
-                        normalizedLayer = validatedCarbonless.Layer ?? normalizedLayer;
-                        paperColor = validatedCarbonless.Color ?? paperColor;
-
-                        if (!TryGetStringProperty(root, "PrintColor", out var printColor) || !ValidPrintColors.Contains(printColor))
+                        string? middle1Color = null;
+                        if (plyMultiplier >= 3)
                         {
-                            errorMessage = "Invalid print color selected.";
-                            return false;
+                            if (!TryGetStringProperty(root, "Middle1Color", out var parsedMiddle1) ||
+                                !ValidCarbonlessMiddleBottomColors.Contains(parsedMiddle1))
+                            {
+                                errorMessage = "Please select a valid Middle 1 Color (Yellow, Blue, Green, Pink, or N/A).";
+                                return false;
+                            }
+                            middle1Color = parsedMiddle1.Trim();
                         }
 
-                        if (!TryGetStringProperty(root, "PrintSide", out var printSide) || !ValidPrintSides.Contains(printSide))
+                        string? middle2Color = null;
+                        if (plyMultiplier >= 4)
                         {
-                            errorMessage = "Invalid print side selected.";
-                            return false;
+                            if (!TryGetStringProperty(root, "Middle2Color", out var parsedMiddle2) ||
+                                !ValidCarbonlessMiddleBottomColors.Contains(parsedMiddle2))
+                            {
+                                errorMessage = "Please select a valid Middle 2 Color (Yellow, Blue, Green, Pink, or N/A).";
+                                return false;
+                            }
+                            middle2Color = parsedMiddle2.Trim();
                         }
 
-                        if (!TryGetPositiveIntProperty(root, "PageCount", allowString: false, out var pageCount) || pageCount > MaxServiceUnits)
+                        string? middle3Color = null;
+                        if (plyMultiplier >= 5)
                         {
-                            errorMessage = $"Page count must be a whole number from 1 to {MaxServiceUnits:N0}.";
-                            return false;
+                            if (!TryGetStringProperty(root, "Middle3Color", out var parsedMiddle3) ||
+                                !ValidCarbonlessMiddleBottomColors.Contains(parsedMiddle3))
+                            {
+                                errorMessage = "Please select a valid Middle 3 Color (Yellow, Blue, Green, Pink, or N/A).";
+                                return false;
+                            }
+                            middle3Color = parsedMiddle3.Trim();
                         }
 
-                        if (!TryGetPositiveIntProperty(root, "Copies", allowString: false, out var copies) || copies > MaxServiceUnits)
-                        {
-                            errorMessage = $"Copies must be a whole number from 1 to {MaxServiceUnits:N0}.";
-                            return false;
-                        }
-
-                        var wholesaleOptionKey = BuildCarbonlessWholesaleOptionKey(normalizedSize, normalizedLayer);
+                        var wholesaleOptionKey = PaperVariantCatalog.BuildCarbonlessBookletOptionKey(normalizedSize, normalizedPly, wholesaleQty);
                         var wholesaleUnitPrice = ResolveWholesaleUnitPrice(activeServicePrices, wholesaleOptionKey);
                         if (wholesaleUnitPrice <= 0)
                         {
@@ -933,45 +999,38 @@ namespace PrintTrack.Controllers
                             return false;
                         }
 
-                        var printPriceEntry = activeServicePrices.FirstOrDefault(sp =>
-                            string.Equals(sp.ServiceType, "Printing", StringComparison.Ordinal) &&
-                            string.Equals(sp.OptionKey, printColor, StringComparison.Ordinal));
+                        var totalSheets = wholesaleQty * 50L * plyMultiplier;
 
-                        if (printPriceEntry == null || printPriceEntry.UnitPrice <= 0)
-                        {
-                            errorMessage = $"Pricing configuration for Printing ({printColor}) was not found.";
-                            return false;
-                        }
-
-                        var totalPages = (long)pageCount * copies;
-                        var sheetsPerCopy = printSide == "Back-to-Back" ? (pageCount + 1L) / 2 : pageCount;
-                        var totalPaperSheets = sheetsPerCopy * copies;
-
-                        var wholesalePaperTotal = Math.Round(wholesaleUnitPrice * wholesaleQty, 2, MidpointRounding.AwayFromZero);
-                        var printingTotal = Math.Round(printPriceEntry.UnitPrice * totalPages, 2, MidpointRounding.AwayFromZero);
-                        trustedUnitPrice = Math.Round(wholesalePaperTotal + printingTotal, 2, MidpointRounding.AwayFromZero);
+                        trustedUnitPrice = Math.Round(wholesaleUnitPrice, 2, MidpointRounding.AwayFromZero);
                         priceCoversWholeService = true;
 
                         normalizedDetails = JsonSerializer.Serialize(new
                         {
                             WholesaleType = wholesaleType,
-                            PaperType = paperItem.ItemID.ToString(),
-                            PaperTypeLabel = PaperVariantCatalog.FormatDisplayName(paperItem),
                             PaperSize = normalizedSize,
-                            PaperLayer = normalizedLayer,
-                            PaperColor = paperColor,
+                            Ply = normalizedPly,
+                            TopColor = topColor.Trim(),
+                            Middle1Color = middle1Color,
+                            Middle2Color = middle2Color,
+                            Middle3Color = middle3Color,
+                            BottomColor = bottomColor.Trim(),
                             WholesaleOptionKey = wholesaleOptionKey,
                             WholesaleUnitPrice = wholesaleUnitPrice,
                             WholesaleQuantity = wholesaleQty,
-                            PrintColor = printColor,
-                            PageCount = pageCount,
-                            Copies = copies,
-                            PrintSide = printSide,
-                            PaperNeeded = totalPaperSheets
+                            PaperNeeded = totalSheets
                         });
                     }
                     else
                     {
+                        if (!TryGetStringProperty(root, "PaperSize", out var rawSize) ||
+                            !ValidWholesaleSizes.Contains(rawSize))
+                        {
+                            errorMessage = "Please select a valid paper size (Short or Long).";
+                            return false;
+                        }
+
+                        var normalizedSize = string.Equals(rawSize, "Short", StringComparison.OrdinalIgnoreCase) ? "Short" : "Long";
+
                         Inventory? newsprintItem = null;
                         if (TryGetPositiveIntProperty(root, "PaperType", allowString: true, out var newsprintItemId))
                         {
@@ -1000,9 +1059,15 @@ namespace PrintTrack.Controllers
                         trustedUnitPrice = Math.Round(wholesaleUnitPrice, 2, MidpointRounding.AwayFromZero);
                         priceCoversWholeService = false;
 
+                        TryGetStringProperty(root, "FormType", out var formType);
+                        var normalizedFormType = string.IsNullOrWhiteSpace(formType)
+                            ? null
+                            : (formType.Length > 100 ? formType.Substring(0, 100) : formType);
+
                         normalizedDetails = JsonSerializer.Serialize(new
                         {
                             WholesaleType = wholesaleType,
+                            FormType = normalizedFormType,
                             PaperType = newsprintItem?.ItemID.ToString(),
                             PaperTypeLabel = newsprintItem != null ? PaperVariantCatalog.FormatDisplayName(newsprintItem) : $"Newsprint ({normalizedSize})",
                             PaperSize = normalizedSize,
@@ -1064,6 +1129,182 @@ namespace PrintTrack.Controllers
 
                 return true;
             }
+        }
+
+        private static bool TryGetCarbonlessColorRequirements(
+            string? serviceDetails,
+            int bookletQty,
+            out List<(string Layer, string Color, long Quantity)> requirements)
+        {
+            var results = new List<(string Layer, string Color, long Quantity)>();
+            requirements = results;
+            if (string.IsNullOrWhiteSpace(serviceDetails) || bookletQty < 1)
+            {
+                return false;
+            }
+
+            try
+            {
+                using var serviceDoc = JsonDocument.Parse(serviceDetails);
+                var root = serviceDoc.RootElement;
+                if (root.ValueKind != JsonValueKind.Object ||
+                    !TryGetStringProperty(root, "WholesaleType", out var wholesaleType) ||
+                    !string.Equals(wholesaleType, "Carbonless Print", StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+
+                void AddIfValid(string layer, string propertyName)
+                {
+                    if (TryGetStringProperty(root, propertyName, out var color) &&
+                        !string.IsNullOrWhiteSpace(color) &&
+                        !string.Equals(color, "N/A", StringComparison.OrdinalIgnoreCase))
+                    {
+                        results.Add((layer, color.Trim(), bookletQty));
+                    }
+                }
+
+                AddIfValid("Top", "TopColor");
+                AddIfValid("Middle", "Middle1Color");
+                AddIfValid("Middle", "Middle2Color");
+                AddIfValid("Middle", "Middle3Color");
+                AddIfValid("Bottom", "BottomColor");
+
+                return true;
+            }
+            catch (JsonException)
+            {
+                return false;
+            }
+        }
+
+        private static bool ContainsWordIgnoreCase(string? text, string word)
+        {
+            if (string.IsNullOrWhiteSpace(text) || string.IsNullOrWhiteSpace(word))
+            {
+                return false;
+            }
+
+            var index = 0;
+            while ((index = text.IndexOf(word, index, StringComparison.OrdinalIgnoreCase)) >= 0)
+            {
+                var beforeOk = index == 0 || !char.IsLetterOrDigit(text[index - 1]);
+                var afterIndex = index + word.Length;
+                var afterOk = afterIndex == text.Length || !char.IsLetterOrDigit(text[afterIndex]);
+                if (beforeOk && afterOk)
+                {
+                    return true;
+                }
+                index += word.Length;
+            }
+
+            return false;
+        }
+
+        private static Inventory? FindMatchingWholesaleCarbonlessItem(
+            List<Inventory> wholesaleItems,
+            string layer,
+            string color)
+        {
+            if (wholesaleItems.Count == 0)
+            {
+                return null;
+            }
+
+            var exactVariantMatch = wholesaleItems
+                .Where(i =>
+                    !string.IsNullOrWhiteSpace(i.Layer) &&
+                    !string.IsNullOrWhiteSpace(i.Color) &&
+                    string.Equals(i.Layer.Trim(), layer, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(i.Color.Trim(), color, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(i => i.Quantity)
+                .FirstOrDefault();
+
+            if (exactVariantMatch != null)
+            {
+                return exactVariantMatch;
+            }
+
+            var layerNameWithColorColumnMatch = wholesaleItems
+                .Where(i =>
+                    ContainsWordIgnoreCase(i.ItemName, layer) &&
+                    !string.IsNullOrWhiteSpace(i.Color) &&
+                    string.Equals(i.Color.Trim(), color, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(i => i.Quantity)
+                .FirstOrDefault();
+
+            if (layerNameWithColorColumnMatch != null)
+            {
+                return layerNameWithColorColumnMatch;
+            }
+
+            return wholesaleItems
+                .Where(i =>
+                    ContainsWordIgnoreCase(i.ItemName, layer) &&
+                    ContainsWordIgnoreCase(i.ItemName, color))
+                .OrderByDescending(i => i.Quantity)
+                .FirstOrDefault();
+        }
+
+        private static bool TryGetNewsprintSize(string? serviceDetails, out string size)
+        {
+            size = string.Empty;
+            if (string.IsNullOrWhiteSpace(serviceDetails))
+            {
+                return false;
+            }
+
+            try
+            {
+                using var serviceDoc = JsonDocument.Parse(serviceDetails);
+                var root = serviceDoc.RootElement;
+                if (root.ValueKind != JsonValueKind.Object ||
+                    !TryGetStringProperty(root, "WholesaleType", out var wholesaleType) ||
+                    !string.Equals(wholesaleType, "Newsprint", StringComparison.OrdinalIgnoreCase) ||
+                    !TryGetStringProperty(root, "PaperSize", out var rawSize))
+                {
+                    return false;
+                }
+
+                size = string.Equals(rawSize, "Short", StringComparison.OrdinalIgnoreCase) ? "Short" : "Long";
+                return true;
+            }
+            catch (JsonException)
+            {
+                return false;
+            }
+        }
+
+        private static Inventory? FindMatchingWholesaleNewsprintItem(
+            List<Inventory> wholesaleItems,
+            string size)
+        {
+            if (wholesaleItems.Count == 0)
+            {
+                return null;
+            }
+
+            var exactMatch = wholesaleItems
+                .Where(i =>
+                    IsWholesaleInventoryPaper(i, PaperVariantCatalog.Newsprint) &&
+                    ((!string.IsNullOrWhiteSpace(i.Size) && string.Equals(i.Size.Trim(), size, StringComparison.OrdinalIgnoreCase)) ||
+                     ContainsWordIgnoreCase(i.ItemName, size)))
+                .OrderByDescending(i => i.Quantity)
+                .FirstOrDefault();
+
+            if (exactMatch != null)
+            {
+                return exactMatch;
+            }
+
+            return wholesaleItems
+                .Where(i =>
+                    IsWholesaleInventoryPaper(i, PaperVariantCatalog.Newsprint) &&
+                    string.IsNullOrWhiteSpace(i.Size) &&
+                    !ContainsWordIgnoreCase(i.ItemName, "Short") &&
+                    !ContainsWordIgnoreCase(i.ItemName, "Long"))
+                .OrderByDescending(i => i.Quantity)
+                .FirstOrDefault();
         }
 
         private static bool TryGetPaperItemId(string? serviceDetails, out int paperItemId)
@@ -1221,17 +1462,6 @@ namespace PrintTrack.Controllers
             var keyword = expectedPaperType == PaperVariantCatalog.CarbonlessPaper ? "Carbonless" : "Newsprint";
             return !string.IsNullOrWhiteSpace(item.ItemName) &&
                    item.ItemName.Contains(keyword, StringComparison.OrdinalIgnoreCase);
-        }
-
-        private static string BuildCarbonlessWholesaleOptionKey(string size, string layer)
-        {
-            var layerSuffix = layer.Equals("Top", StringComparison.OrdinalIgnoreCase)
-                ? "Top White"
-                : layer.Equals("Middle", StringComparison.OrdinalIgnoreCase)
-                    ? "Middle Colored"
-                    : "Bottom Colored";
-
-            return $"Carbonless {size} - {layerSuffix}";
         }
 
         private static decimal ResolveWholesaleUnitPrice(List<ServicePrice> activeServicePrices, string optionKey)

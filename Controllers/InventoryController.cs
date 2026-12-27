@@ -63,6 +63,7 @@ namespace PrintTrack.Controllers
         {
             ViewBag.Categories = GetOrderedCategories();
             ViewBag.PaperVariantCatalog = PaperVariantCatalog.GetClientCatalogPayload();
+            ViewBag.WholesaleCarbonlessCatalog = PaperVariantCatalog.GetWholesaleCarbonlessBookletCatalogPayload();
         }
 
         private async Task<Inventory?> FindDuplicateVariantAsync(
@@ -167,6 +168,27 @@ namespace PrintTrack.Controllers
                 .Where(i => PaperVariantCatalog.ResolvePrimaryInventoryCategoryKey(i) != "retail")
                 .ToList();
 
+            var migratedWholesaleItems = false;
+            foreach (var wholesaleItem in items.Where(i => PaperVariantCatalog.ResolvePrimaryInventoryCategoryKey(i) == "wholesale"))
+            {
+                var extracted = PaperVariantCatalog.ExtractWholesaleColorAndSizeFromItemName(
+                    wholesaleItem.ItemName,
+                    wholesaleItem.Size,
+                    wholesaleItem.Color);
+                if (extracted.Changed)
+                {
+                    wholesaleItem.ItemName = extracted.CleanItemName;
+                    wholesaleItem.Size = extracted.Size;
+                    wholesaleItem.Color = extracted.Color;
+                    migratedWholesaleItems = true;
+                }
+            }
+
+            if (migratedWholesaleItems)
+            {
+                await _context.SaveChangesAsync();
+            }
+
             var normalizedTab = (tab ?? "all").Trim().ToLowerInvariant();
             if (normalizedTab is not ("all" or "printing" or "photocopy" or "lamination" or "wholesale"))
             {
@@ -257,35 +279,69 @@ namespace PrintTrack.Controllers
             Category? category = null;
             NormalizedPaperVariant? normalizedVariant = null;
 
-            if (formCategory is "printing" or "photocopy" or "wholesale")
+            if (formCategory == "wholesale")
+            {
+                var extracted = PaperVariantCatalog.ExtractWholesaleColorAndSizeFromItemName(
+                    item.ItemName,
+                    item.Size,
+                    item.Color);
+
+                category = await GetOrCreateSystemCategoryAsync("Wholesale Printing Service");
+                item.ItemName = extracted.CleanItemName;
+                item.CategoryID = category.CategoryID;
+                item.Category = "Wholesale Printing Service";
+                item.PaperType = null;
+                item.Size = extracted.Size;
+                item.Layer = null;
+                item.Color = extracted.Color;
+                item.VariantKey = null;
+                item.Unit = "Booklet";
+                item.UnitPrice = 0m;
+                ModelState.Remove(nameof(item.CategoryID));
+                ModelState.Remove(nameof(item.Unit));
+                ModelState.Remove(nameof(item.UnitPrice));
+
+                normalizedVariant = new NormalizedPaperVariant
+                {
+                    CategoryName = "Wholesale Printing Service",
+                    Size = extracted.Size,
+                    Color = extracted.Color,
+                    VariantKey = null,
+                    VariantSummary = PaperVariantCatalog.FormatVariantSummary(extracted.Size, null, extracted.Color),
+                    SuggestedItemName = extracted.CleanItemName
+                };
+            }
+            else if (formCategory is "printing" or "photocopy")
             {
                 var actualCategoryName = formCategory switch
                 {
                     "photocopy" => "Photocopy",
-                    "wholesale" => "Wholesale Printing Service",
                     _ => "Printing"
                 };
                 category = await GetOrCreateSystemCategoryAsync(actualCategoryName);
                 item.CategoryID = category.CategoryID;
                 item.Category = actualCategoryName;
-                item.Unit = formCategory == "wholesale" ? "Pack" : string.Empty;
+                item.Unit = string.Empty;
                 ModelState.Remove(nameof(item.CategoryID));
                 ModelState.Remove(nameof(item.Unit));
 
                 var selectedPaperType = PaperVariantCatalog.NormalizeCategoryName(item.PaperType);
+
                 if (string.IsNullOrWhiteSpace(selectedPaperType))
                 {
                     ModelState.AddModelError("PaperType", "Please select a type of paper.");
                 }
                 else
                 {
-                    if (!PaperVariantCatalog.ValidateAndNormalize(
-                            selectedPaperType,
-                            item.Size,
-                            item.Layer,
-                            item.Color,
-                            out var validated,
-                            out var variantErrors))
+                    var isValidVariant = PaperVariantCatalog.ValidateAndNormalize(
+                        selectedPaperType,
+                        item.Size,
+                        item.Layer,
+                        item.Color,
+                        out var validated,
+                        out var variantErrors);
+
+                    if (!isValidVariant)
                     {
                         foreach (var (field, message) in variantErrors)
                         {
@@ -583,14 +639,26 @@ namespace PrintTrack.Controllers
                 var ruleTargetName = hasPaperType
                     ? PaperVariantCatalog.NormalizeCategoryName(item.PaperType)
                     : category.CategoryName;
+                var isWholesaleCarbonlessEdit = editCategoryKey == "wholesale" &&
+                    string.Equals(ruleTargetName, PaperVariantCatalog.CarbonlessPaper, StringComparison.OrdinalIgnoreCase);
 
-                if (!PaperVariantCatalog.ValidateAndNormalize(
+                NormalizedPaperVariant validated;
+                List<(string Field, string Message)> variantErrors;
+                var isValidEditVariant = isWholesaleCarbonlessEdit
+                    ? PaperVariantCatalog.ValidateAndNormalizeWholesaleCarbonlessBooklet(
+                        item.Size,
+                        item.Layer,
+                        out validated,
+                        out variantErrors)
+                    : PaperVariantCatalog.ValidateAndNormalize(
                         ruleTargetName,
                         item.Size,
                         item.Layer,
                         item.Color,
-                        out var validated,
-                        out var variantErrors))
+                        out validated,
+                        out variantErrors);
+
+                if (!isValidEditVariant)
                 {
                     foreach (var (field, message) in variantErrors)
                     {
@@ -614,16 +682,40 @@ namespace PrintTrack.Controllers
                         };
                         item.PaperType = validated.CategoryName;
                     }
+                    else if (editCategoryKey == "wholesale")
+                    {
+                        var extracted = PaperVariantCatalog.ExtractWholesaleColorAndSizeFromItemName(
+                            item.ItemName,
+                            validated.Size,
+                            validated.Color);
+                        item.ItemName = extracted.CleanItemName;
+                        normalizedVariant = new NormalizedPaperVariant
+                        {
+                            CategoryName = category.CategoryName,
+                            Size = extracted.Size,
+                            Layer = validated.Layer,
+                            Color = extracted.Color,
+                            VariantKey = null,
+                            VariantSummary = PaperVariantCatalog.FormatVariantSummary(extracted.Size, validated.Layer, extracted.Color),
+                            SuggestedItemName = extracted.CleanItemName
+                        };
+                    }
                     else
                     {
                         normalizedVariant = validated;
                     }
 
-                    // Printing, Photocopy, and Lamination do not use the Unit field; Retail Products & Wholesale use Pack
+                    // Printing, Photocopy, and Lamination do not use the Unit field; Wholesale does not edit Unit or UnitPrice
                     if (editCategoryKey is "printing" or "photocopy" or "lamination")
                     {
                         item.Unit = string.Empty;
                         ModelState.Remove(nameof(item.Unit));
+                    }
+                    else if (editCategoryKey == "wholesale")
+                    {
+                        item.Unit = isWholesaleCarbonlessEdit ? "Booklet" : "Pack";
+                        ModelState.Remove(nameof(item.Unit));
+                        ModelState.Remove(nameof(item.UnitPrice));
                     }
                     else
                     {
@@ -712,13 +804,22 @@ namespace PrintTrack.Controllers
                 {
                     existingItem.PaperType = item.PaperType;
                 }
-                existingItem.Size = normalizedVariant.Size;
-                existingItem.Color = normalizedVariant.Color;
+                var isWholesaleCategory = PaperVariantCatalog.ResolvePrimaryInventoryCategoryKey(category.CategoryName) == "wholesale";
+                var hasPaperTypeOnEdit = !string.IsNullOrWhiteSpace(item.PaperType);
+                existingItem.Size = (isWholesaleCategory && !hasPaperTypeOnEdit)
+                    ? (normalizedVariant.Size ?? existingItem.Size)
+                    : normalizedVariant.Size;
+                existingItem.Color = (isWholesaleCategory && !hasPaperTypeOnEdit)
+                    ? (normalizedVariant.Color ?? existingItem.Color)
+                    : normalizedVariant.Color;
                 existingItem.Layer = normalizedVariant.Layer;
                 existingItem.VariantKey = normalizedVariant.VariantKey;
                 existingItem.Quantity = item.Quantity;
-                existingItem.Unit = item.Unit;
-                existingItem.UnitPrice = item.UnitPrice;
+                if (!isWholesaleCategory)
+                {
+                    existingItem.Unit = item.Unit;
+                    existingItem.UnitPrice = item.UnitPrice;
+                }
                 existingItem.IsReorderLevelManuallySet = item.IsReorderLevelManuallySet;
 
                 if (!existingItem.IsReorderLevelManuallySet)
@@ -921,6 +1022,97 @@ namespace PrintTrack.Controllers
             return RedirectToAction(nameof(InventoryItems));
         }
 
+
+        [HttpGet]
+        public JsonResult GetWholesalePriceCard()
+        {
+            var dbPrices = _context.ServicePrices
+                .AsNoTracking()
+                .Where(sp => sp.IsActive && sp.ServiceType == "Wholesale Printing Service")
+                .ToDictionary(sp => sp.OptionKey, sp => sp.UnitPrice, StringComparer.Ordinal);
+
+            var result = PaperVariantCatalog.DefaultWholesaleServicePrices
+                .Select(kvp => new
+                {
+                    serviceType = "Wholesale Printing Service",
+                    optionKey = kvp.Key,
+                    unitPrice = dbPrices.TryGetValue(kvp.Key, out var dbPrice) && dbPrice > 0 ? dbPrice : kvp.Value
+                })
+                .ToList();
+
+            return Json(result);
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult UpdateWholesalePriceCard([FromBody] List<ServicePriceUpdateRequest>? updates)
+        {
+            const decimal maxPrice = 999999.99m;
+            if (updates == null || updates.Count == 0 ||
+                updates.Any(update =>
+                    !string.Equals(update.ServiceType, "Wholesale Printing Service", StringComparison.Ordinal) ||
+                    !PaperVariantCatalog.DefaultWholesaleServicePrices.ContainsKey(update.OptionKey) ||
+                    update.UnitPrice < 0.01m ||
+                    update.UnitPrice > maxPrice ||
+                    update.UnitPrice != decimal.Round(update.UnitPrice, 2, MidpointRounding.AwayFromZero)))
+            {
+                return BadRequest(new { success = false, message = "Valid wholesale printing prices of at least ₱0.01 are required." });
+            }
+
+            if (updates.Select(u => u.OptionKey).Distinct(StringComparer.Ordinal).Count() != updates.Count)
+            {
+                return BadRequest(new { success = false, message = "Each wholesale price option can only be updated once." });
+            }
+
+            using var transaction = _context.Database.BeginTransaction();
+            var existingEntries = _context.ServicePrices
+                .Where(sp => sp.ServiceType == "Wholesale Printing Service")
+                .ToList();
+
+            var beforeValues = PaperVariantCatalog.DefaultWholesaleServicePrices.Select(kvp =>
+            {
+                var existing = existingEntries.FirstOrDefault(e => string.Equals(e.OptionKey, kvp.Key, StringComparison.Ordinal));
+                return new
+                {
+                    ServiceType = "Wholesale Printing Service",
+                    OptionKey = kvp.Key,
+                    UnitPrice = existing != null ? existing.UnitPrice : kvp.Value
+                };
+            }).ToList();
+
+            foreach (var update in updates)
+            {
+                var existing = existingEntries.FirstOrDefault(e => string.Equals(e.OptionKey, update.OptionKey, StringComparison.Ordinal));
+                if (existing != null)
+                {
+                    existing.UnitPrice = update.UnitPrice;
+                    existing.IsActive = true;
+                }
+                else
+                {
+                    _context.ServicePrices.Add(new ServicePrice
+                    {
+                        ServiceType = "Wholesale Printing Service",
+                        OptionKey = update.OptionKey,
+                        UnitPrice = update.UnitPrice,
+                        IsActive = true
+                    });
+                }
+            }
+
+            _context.SaveChanges();
+            _context.AuditLogs.Add(AuditLogHelper.CreateEntry(
+                actor: User,
+                action: "Updated Wholesale Printing Service price card.",
+                entityType: "ServicePrice",
+                entityId: null,
+                beforeValues: beforeValues,
+                afterValues: updates.Select(u => new { u.ServiceType, u.OptionKey, u.UnitPrice }).ToList()));
+            _context.SaveChanges();
+            transaction.Commit();
+
+            return Json(new { success = true, message = "Wholesale price card updated successfully." });
+        }
 
         private int CalculateReorderLevel(int quantity)
         {

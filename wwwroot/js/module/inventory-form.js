@@ -90,6 +90,23 @@ const InventoryFormModule = (function () {
     function getCatalogRule(categoryName) {
         const normalized = normalizeCategoryName(categoryName);
         if (!normalized) return null;
+
+        const isWholesaleFixed = fixedCategoryInput &&
+            (fixedCategoryInput.dataset.primaryCategory || '').toLowerCase() === 'wholesale';
+        if (isWholesaleFixed && normalized.toLowerCase() === 'carbonless paper') {
+            const wc = window.wholesaleCarbonlessCatalog || {};
+            return {
+                categoryName: 'Carbonless Paper',
+                sizes: wc.sizes || ['1/4 Long', '1/3 Long', '1/2 Short', '1/2 Long', '1 Whole Short'],
+                layers: wc.plies || ['50X2', '50X3', '50X4', '50X5'],
+                colors: [],
+                layerColors: {},
+                requiresSize: true,
+                requiresLayer: true,
+                requiresColor: false
+            };
+        }
+
         return catalog[normalized] || catalog[categoryName] || null;
     }
 
