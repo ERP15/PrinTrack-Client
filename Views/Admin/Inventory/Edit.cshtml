@@ -5,7 +5,10 @@
     ViewData["Title"] = "Edit Inventory Item";
     var originalQuantity = ViewBag.OriginalQuantity is int origQty ? origQty : Model.Quantity;
     var primaryCategoryKey = PaperVariantCatalog.ResolvePrimaryInventoryCategoryKey(Model);
-    var hideUnitField = primaryCategoryKey is "printing" or "photocopy" or "lamination";
+    var isWholesale = primaryCategoryKey == "wholesale";
+    var hideUnitField = primaryCategoryKey is "printing" or "photocopy" or "lamination" or "wholesale";
+    var isWholesaleCarbonless = isWholesale &&
+        string.Equals(PaperVariantCatalog.NormalizeCategoryName(Model.PaperType ?? Model.Category), PaperVariantCatalog.CarbonlessPaper, StringComparison.OrdinalIgnoreCase);
 }
 
 <h2>Edit Inventory Item</h2>
@@ -26,6 +29,7 @@
                id="FixedCategoryName"
                class="form-control"
                value="@Model.Category"
+               data-primary-category="@primaryCategoryKey"
                data-category-name="@(!string.IsNullOrWhiteSpace(Model.PaperType) ? Model.PaperType : Model.Category)"
                disabled />
     </div>
@@ -47,11 +51,11 @@
         <span asp-validation-for="Size" class="text-danger"></span>
     </div>
 
-    <!-- 3. Layer: Visible for Carbonless Paper only -->
+    <!-- 3. Layer / Ply: Visible for Carbonless Paper only -->
     <div class="mb-3" id="layerDiv" style="display: none;">
-        <label asp-for="Layer">Layer <span class="text-danger">*</span></label>
+        <label asp-for="Layer">@(isWholesaleCarbonless ? "Ply / Sets" : "Layer") <span class="text-danger">*</span></label>
         <select asp-for="Layer" id="LayerSelect" class="form-control" data-initial-value="@(Model.Layer ?? "")">
-            <option value="">-- Select Layer --</option>
+            <option value="">@(isWholesaleCarbonless ? "-- Select Ply / Sets --" : "-- Select Layer --")</option>
         </select>
         <span asp-validation-for="Layer" class="text-danger"></span>
     </div>
@@ -81,18 +85,28 @@
     {
         <div class="mb-3">
             <label asp-for="Unit">Unit</label>
-            <select asp-for="Unit" class="form-control">
-                <option value="Pack" selected>Pack</option>
+            <select asp-for="Unit" id="Unit" class="form-control">
+                @if (isWholesaleCarbonless)
+                {
+                    <option value="Booklet" selected>Booklet</option>
+                }
+                else
+                {
+                    <option value="Pack" selected>Pack</option>
+                }
             </select>
             <span asp-validation-for="Unit" class="text-danger"></span>
         </div>
     }
 
-    <div class="mb-3">
-        <label asp-for="UnitPrice">@(hideUnitField ? "Unit Price per Piece" : "Unit Price")</label>
-        <input asp-for="UnitPrice" class="form-control" type="number" min="0.01" step="0.01" />
-        <span asp-validation-for="UnitPrice" class="text-danger"></span>
-    </div>
+    @if (!isWholesale)
+    {
+        <div class="mb-3">
+            <label asp-for="UnitPrice">@(hideUnitField ? "Unit Price per Piece" : "Unit Price")</label>
+            <input asp-for="UnitPrice" class="form-control" type="number" min="0.01" step="0.01" />
+            <span asp-validation-for="UnitPrice" class="text-danger"></span>
+        </div>
+    }
 
     <!-- Reorder Level: Optional Field with Mode Indicator -->
     <div class="mb-3">
@@ -147,6 +161,7 @@
     @{await Html.RenderPartialAsync("_ValidationScriptsPartial");}
     <script>
         window.paperVariantCatalog = @Html.Raw(Json.Serialize(ViewBag.PaperVariantCatalog ?? new Dictionary<string, object>()));
+        window.wholesaleCarbonlessCatalog = @Html.Raw(Json.Serialize(ViewBag.WholesaleCarbonlessCatalog));
     </script>
     <script src="~/js/module/inventory-form.js"></script>
 }

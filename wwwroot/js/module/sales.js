@@ -8,20 +8,57 @@ const SalesModule = (function () {
     let wholesaleNewsprintItemsById = {};
     let servicePrices = {};
     const defaultWholesalePrices = {
-        'Carbonless Short - Top White': 310.00,
-        'Carbonless Short - Middle Colored': 310.00,
-        'Carbonless Short - Bottom Colored': 310.00,
-        'Carbonless Long - Top White': 365.00,
-        'Carbonless Long - Middle Colored': 365.00,
-        'Carbonless Long - Bottom Colored': 365.00,
-        'Newsprint - Short': 100.00,
-        'Newsprint - Long': 150.00
+        // 1/4 Long
+        'Carbonless 1/4 Long 50X2': 50.00,
+        'Carbonless 1/4 Long 50X3': 55.00,
+        'Carbonless 1/4 Long 50X4': 70.00,
+        'Carbonless 1/4 Long 50X5': 80.00,
+        'Carbonless 1/4 Long 50X2 (100+)': 45.00,
+        'Carbonless 1/4 Long 50X3 (100+)': 55.00,
+        'Carbonless 1/4 Long 50X4 (100+)': 60.00,
+        'Carbonless 1/4 Long 50X5 (100+)': 75.00,
+        // 1/3 Long
+        'Carbonless 1/3 Long 50X2': 55.00,
+        'Carbonless 1/3 Long 50X3': 60.00,
+        'Carbonless 1/3 Long 50X4': 70.00,
+        'Carbonless 1/3 Long 50X5': 90.00,
+        'Carbonless 1/3 Long 50X2 (100+)': 55.00,
+        'Carbonless 1/3 Long 50X3 (100+)': 60.00,
+        'Carbonless 1/3 Long 50X4 (100+)': 75.00,
+        'Carbonless 1/3 Long 50X5 (100+)': 90.00,
+        // 1/2 Short
+        'Carbonless 1/2 Short 50X2': 80.00,
+        'Carbonless 1/2 Short 50X3': 85.00,
+        'Carbonless 1/2 Short 50X4': 90.00,
+        'Carbonless 1/2 Short 50X5': 125.00,
+        'Carbonless 1/2 Short 50X2 (100+)': 70.00,
+        'Carbonless 1/2 Short 50X3 (100+)': 75.00,
+        'Carbonless 1/2 Short 50X4 (100+)': 85.00,
+        'Carbonless 1/2 Short 50X5 (100+)': 120.00,
+        // 1/2 Long
+        'Carbonless 1/2 Long 50X2': 85.00,
+        'Carbonless 1/2 Long 50X3': 95.00,
+        'Carbonless 1/2 Long 50X4': 110.00,
+        'Carbonless 1/2 Long 50X5': 125.00,
+        'Carbonless 1/2 Long 50X2 (100+)': 75.00,
+        'Carbonless 1/2 Long 50X3 (100+)': 90.00,
+        'Carbonless 1/2 Long 50X4 (100+)': 105.00,
+        'Carbonless 1/2 Long 50X5 (100+)': 130.00,
+        // 1 Whole Short
+        'Carbonless 1 Whole Short 50X2': 150.00,
+        'Carbonless 1 Whole Short 50X3': 175.00,
+        'Carbonless 1 Whole Short 50X4': 200.00,
+        'Carbonless 1 Whole Short 50X5': 255.00,
+        'Carbonless 1 Whole Short 50X2 (100+)': 145.00,
+        'Carbonless 1 Whole Short 50X3 (100+)': 170.00,
+        'Carbonless 1 Whole Short 50X4 (100+)': 193.00,
+        'Carbonless 1 Whole Short 50X5 (100+)': 250.00,
+        // Newsprint
+        'Newsprint - Short': 350.00,
+        'Newsprint - Long': 420.00
     };
-    const carbonlessLayerColors = {
-        Top: ['White'],
-        Middle: ['Yellow', 'Blue', 'Green', 'Pink'],
-        Bottom: ['Yellow', 'Blue', 'Green', 'Pink']
-    };
+    const carbonlessBookletSizes = ['1/4 Long', '1/3 Long', '1/2 Short', '1/2 Long', '1 Whole Short'];
+    const carbonlessPlies = ['50X2', '50X3', '50X4', '50X5'];
     let servicePricesLoaded = false;
     let currentServiceType = null;
     let currentServiceDetails = null;
@@ -38,7 +75,7 @@ const SalesModule = (function () {
         setupLaminationPriceEditor();
         setupWholesalePriceEditor();
         updatePaperSheetDisplay();
-        updateWholesaleCarbonlessColorOptions('White');
+        updateCarbonlessColorFieldsByPly();
         updateWholesaleDisplays();
         currentServiceType = $('#serviceType').val() || 'Printing';
         $('#serviceType').trigger('change');
@@ -76,15 +113,16 @@ const SalesModule = (function () {
         $('#wholesaleType').val('Carbonless Print');
         $('#wholesaleCarbonlessFields').show();
         $('#wholesaleNewsprintFields').hide();
-        $('#wholesalePaperItem').val('');
-        $('#wholesalePaperSize').val('Short');
-        $('#wholesalePaperLayer').val('Top');
-        $('#wholesaleQuantity').val(1);
-        $('#wholesalePageCount').val(1);
-        $('#wholesaleCopies').val(1);
-        $('#wholesalePrintSide').val('Single Side');
-        $('#wholesalePaperTypeInfo').val('');
-        updateWholesaleCarbonlessColorOptions('White');
+        $('#wholesalePaperSize').val('1/4 Long');
+        $('#wholesalePly').val('50X2');
+        $('#wholesaleQuantity').val(10);
+        $('#wholesaleTopColor').val('White');
+        $('#wholesaleMiddle1Color').val('');
+        $('#wholesaleMiddle2Color').val('');
+        $('#wholesaleMiddle3Color').val('');
+        $('#wholesaleBottomColor').val('Yellow');
+        updateCarbonlessColorFieldsByPly();
+        $('#wholesaleNewsprintForm').val('');
         $('#wholesaleNewsprintItem').val('');
         $('#wholesaleNewsprintSize').val('Short');
         $('#wholesaleNewsprintQuantity').val(1);
@@ -293,42 +331,21 @@ const SalesModule = (function () {
             updateWholesaleDisplays();
         });
 
-        $('#wholesalePaperItem').on('change', function () {
-            const selectedId = String($(this).val() || '');
-            const item = wholesaleCarbonlessItemsById[selectedId];
-            if (!item) {
-                $('#wholesalePaperTypeInfo').val('');
-                updateWholesaleCarbonlessColorOptions();
+        $('#wholesalePaperSize').on('change', function () {
+            updateWholesaleDisplays();
+        });
+
+        $('#wholesalePly').on('change', function () {
+            updateCarbonlessColorFieldsByPly();
+            updateWholesaleDisplays();
+        });
+
+        $(document).on('click', '.wholesale-booklet-preset', function () {
+            const qty = parseInt($(this).attr('data-qty'), 10);
+            if (Number.isInteger(qty) && qty >= 1) {
+                $('#wholesaleQuantity').val(qty);
                 updateWholesaleDisplays();
-                return;
             }
-            if (item.size) {
-                selectOrAddOption($('#wholesalePaperSize'), item.size);
-            }
-            if (item.layer) {
-                const normalizedLayer = item.layer.trim().toLowerCase();
-                if (normalizedLayer.startsWith('top')) {
-                    $('#wholesalePaperLayer').val('Top');
-                } else if (normalizedLayer.startsWith('middle')) {
-                    $('#wholesalePaperLayer').val('Middle');
-                } else if (normalizedLayer.startsWith('bot')) {
-                    $('#wholesalePaperLayer').val('Bottom');
-                }
-            }
-            $('#wholesalePaperTypeInfo').val(item.paperType || 'Carbonless Paper');
-            updateWholesaleCarbonlessColorOptions(item.color || '');
-            updateWholesaleDisplays();
-        });
-
-        $('#wholesalePaperLayer').on('change', function () {
-            updateWholesaleCarbonlessColorOptions();
-            syncWholesalePaperItemFromVariant();
-            updateWholesaleDisplays();
-        });
-
-        $('#wholesalePaperSize, #wholesalePaperColor').on('change', function () {
-            syncWholesalePaperItemFromVariant();
-            updateWholesaleDisplays();
         });
 
         $('#wholesaleNewsprintItem').on('change', function () {
@@ -340,58 +357,65 @@ const SalesModule = (function () {
             updateWholesaleDisplays();
         });
 
-        $('#wholesaleQuantity, #wholesalePrintColor, #wholesalePageCount, #wholesaleCopies, #wholesalePrintSide, #wholesaleNewsprintSize, #wholesaleNewsprintQuantity')
+        $('#wholesaleQuantity, #wholesaleNewsprintSize, #wholesaleNewsprintQuantity')
             .on('input change', updateWholesaleDisplays);
     }
 
-    function updateWholesaleCarbonlessColorOptions(preferredColor) {
-        const layer = $('#wholesalePaperLayer').val() || 'Top';
-        const allowedColors = carbonlessLayerColors[layer] || carbonlessLayerColors.Top;
-        const $colorSelect = $('#wholesalePaperColor');
-        if ($colorSelect.length === 0) {
-            return;
-        }
+    function updateCarbonlessColorFieldsByPly() {
+        const plyCount = getPlyMultiplier($('#wholesalePly').val() || '50X2');
+        const $top = $('#wholesaleTopColor');
+        const $middle1 = $('#wholesaleMiddle1Color');
+        const $middle2 = $('#wholesaleMiddle2Color');
+        const $middle3 = $('#wholesaleMiddle3Color');
+        const $bottom = $('#wholesaleBottomColor');
 
-        const currentVal = (preferredColor || $colorSelect.val() || '').trim();
-        let matched = allowedColors.find(c => c.toLowerCase() === currentVal.toLowerCase());
-        if (!matched) {
-            matched = allowedColors[0];
-        }
+        $top.prop('disabled', false);
+        $bottom.prop('disabled', false);
 
-        const optionsHtml = allowedColors
-            .map(color => `<option value="${color}">${color}</option>`)
-            .join('');
-        $colorSelect.html(optionsHtml);
-        $colorSelect.val(matched);
+        const middleFields = [
+            { $el: $middle1, minPly: 3 },
+            { $el: $middle2, minPly: 4 },
+            { $el: $middle3, minPly: 5 }
+        ];
+
+        middleFields.forEach(({ $el, minPly }) => {
+            if (plyCount >= minPly) {
+                $el.prop('disabled', false);
+                if (!$el.val()) {
+                    $el.val('N/A');
+                }
+            } else {
+                $el.val('');
+                $el.prop('disabled', true);
+            }
+        });
     }
 
-    function syncWholesalePaperItemFromVariant() {
-        const targetSize = ($('#wholesalePaperSize').val() || '').trim().toLowerCase();
-        const targetLayer = ($('#wholesalePaperLayer').val() || '').trim().toLowerCase();
-        const targetColor = ($('#wholesalePaperColor').val() || '').trim().toLowerCase();
-
-        const items = Object.values(wholesaleCarbonlessItemsById);
-        const match = items.find(item =>
-            (item.size || '').trim().toLowerCase() === targetSize &&
-            (item.layer || '').trim().toLowerCase() === targetLayer &&
-            (item.color || '').trim().toLowerCase() === targetColor
-        );
-
-        if (match) {
-            $('#wholesalePaperItem').val(match.itemId);
-            $('#wholesalePaperTypeInfo').val(match.paperType || 'Carbonless Paper');
-        }
+    function formatCarbonlessColorSummary(details) {
+        const parts = [`Top: ${details.TopColor}`];
+        if (details.Middle1Color) parts.push(`Mid1: ${details.Middle1Color}`);
+        if (details.Middle2Color) parts.push(`Mid2: ${details.Middle2Color}`);
+        if (details.Middle3Color) parts.push(`Mid3: ${details.Middle3Color}`);
+        parts.push(`Bottom: ${details.BottomColor}`);
+        return parts.join(', ');
     }
 
-    function buildCarbonlessOptionKey(size, layer) {
-        const normalizedSize = (size || '').trim().toLowerCase() === 'long' ? 'Long' : 'Short';
-        const normalizedLayer = (layer || '').trim().toLowerCase();
-        const layerLabel = normalizedLayer.startsWith('top')
-            ? 'Top White'
-            : normalizedLayer.startsWith('middle')
-                ? 'Middle Colored'
-                : 'Bottom Colored';
-        return `Carbonless ${normalizedSize} - ${layerLabel}`;
+    function buildCarbonlessOptionKey(size, ply, quantity) {
+        const matchedSize = carbonlessBookletSizes.find(s => s.toLowerCase() === (size || '').trim().toLowerCase()) || '1/4 Long';
+        const matchedPly = carbonlessPlies.find(p => p.toLowerCase() === (ply || '').trim().toLowerCase()) || '50X2';
+        return Number(quantity) >= 100
+            ? `Carbonless ${matchedSize} ${matchedPly} (100+)`
+            : `Carbonless ${matchedSize} ${matchedPly}`;
+    }
+
+    function getPlyMultiplier(ply) {
+        switch ((ply || '').toUpperCase()) {
+            case '50X2': return 2;
+            case '50X3': return 3;
+            case '50X4': return 4;
+            case '50X5': return 5;
+            default: return 2;
+        }
     }
 
     function getWholesaleUnitPrice(optionKey) {
@@ -403,23 +427,7 @@ const SalesModule = (function () {
     }
 
     function updateWholesalePrintColorLabels() {
-        const tierLabels = {
-            'Black & White': 'Black & White',
-            'Colored - Low': 'Colored – Low / Partial (Text or Small Logo, ≤25%)',
-            'Colored - Medium': 'Colored – Medium / Half Page (~50%)',
-            'Colored - Full': 'Colored – Full / Heavy Graphic (75%–100%)'
-        };
-
-        $('#wholesalePrintColor option').each(function () {
-            const key = $(this).val();
-            const baseLabel = tierLabels[key] || key;
-            const rate = servicePrices[`Printing:${key}`];
-            if (Number.isFinite(rate) && rate > 0) {
-                $(this).text(`${baseLabel} (₱${rate.toFixed(2)} / page)`);
-            } else {
-                $(this).text(baseLabel);
-            }
-        });
+        // Carbonless booklet pricing uses the quotation table per booklet.
     }
 
     function updateWholesaleNewsprintSizeLabels() {
@@ -430,35 +438,36 @@ const SalesModule = (function () {
     }
 
     function updateWholesaleDisplays() {
-        const carbSize = $('#wholesalePaperSize').val() || 'Short';
-        const carbLayer = $('#wholesalePaperLayer').val() || 'Top';
-        const carbOptionKey = buildCarbonlessOptionKey(carbSize, carbLayer);
-        const carbUnitPrice = getWholesaleUnitPrice(carbOptionKey);
-        $('#wholesalePaperPriceDisplay').val(`₱${carbUnitPrice.toFixed(2)}`);
-
-        const pageCount = Number($('#wholesalePageCount').val()) || 0;
-        const copies = Number($('#wholesaleCopies').val()) || 0;
-        const printSide = $('#wholesalePrintSide').val() || 'Single Side';
-        const sheets = pageCount > 0 && copies > 0
-            ? calculatePaperSheets(pageCount, copies, printSide)
-            : 0;
-        $('#wholesalePaperNeeded').val(`${sheets} sheet${sheets === 1 ? '' : 's'}`);
-
+        const carbSize = $('#wholesalePaperSize').val() || '1/4 Long';
+        const carbPly = $('#wholesalePly').val() || '50X2';
         const wholesaleQty = Number($('#wholesaleQuantity').val()) || 0;
-        const printColor = $('#wholesalePrintColor').val() || 'Black & White';
-        const printRate = servicePrices[`Printing:${printColor}`] || 0;
-        const estimatedTotal = Math.round(((carbUnitPrice * wholesaleQty) + (printRate * pageCount * copies)) * 100) / 100;
+        const carbOptionKey = buildCarbonlessOptionKey(carbSize, carbPly, wholesaleQty);
+        const carbUnitPrice = getWholesaleUnitPrice(carbOptionKey);
+
+        $('.wholesale-booklet-preset').each(function () {
+            const presetQty = parseInt($(this).attr('data-qty'), 10);
+            $(this).toggleClass('active btn-secondary text-white', presetQty === wholesaleQty);
+            $(this).toggleClass('btn-outline-secondary', presetQty !== wholesaleQty);
+        });
+
+        const estimatedTotal = wholesaleQty > 0 ? Math.round(carbUnitPrice * 100) / 100 : 0;
         $('#wholesaleEstimatedTotal').val(`₱${(Number.isFinite(estimatedTotal) && estimatedTotal > 0 ? estimatedTotal : 0).toFixed(2)}`);
 
         const newsprintSize = $('#wholesaleNewsprintSize').val() || 'Short';
+        const newsprintQty = Number($('#wholesaleNewsprintQuantity').val()) || 0;
         const newsprintPrice = getWholesaleUnitPrice(`Newsprint - ${newsprintSize}`);
         $('#wholesaleNewsprintPriceDisplay').val(`₱${newsprintPrice.toFixed(2)}`);
+        const newsprintTotal = Math.round((newsprintPrice * newsprintQty) * 100) / 100;
+        $('#wholesaleNewsprintEstimatedTotal').val(`₱${(Number.isFinite(newsprintTotal) && newsprintTotal > 0 ? newsprintTotal : 0).toFixed(2)}`);
     }
 
     function loadWholesalePaperItems(wholesaleType) {
-        const targetType = wholesaleType === 'Newsprint' ? 'Newsprint' : 'Carbonless Print';
-        const $targetSelect = targetType === 'Newsprint' ? $('#wholesaleNewsprintItem') : $('#wholesalePaperItem');
-        const placeholder = targetType === 'Newsprint' ? 'Select Newsprint Paper (Optional)' : 'Select Carbonless Paper';
+        if (wholesaleType !== 'Newsprint') {
+            return;
+        }
+        const targetType = 'Newsprint';
+        const $targetSelect = $('#wholesaleNewsprintItem');
+        const placeholder = 'Select Newsprint Paper (Optional)';
 
         $.ajax({
             url: '/Sales/GetWholesalePaperItems',
@@ -479,7 +488,7 @@ const SalesModule = (function () {
                 }
 
                 if (!Array.isArray(data) || data.length === 0) {
-                    $targetSelect.html(`<option value="">${targetType === 'Newsprint' ? placeholder : 'No carbonless papers available in Wholesale Printing Service'}</option>`);
+                    $targetSelect.html(`<option value="">${placeholder}</option>`);
                     return;
                 }
 
@@ -513,9 +522,6 @@ const SalesModule = (function () {
                     }).join('');
 
                 $targetSelect.html(options);
-                if (targetType === 'Carbonless Print') {
-                    syncWholesalePaperItemFromVariant();
-                }
             },
             error: function (xhr, status, error) {
                 console.error('AJAX Error loading wholesale paper items:', error);
@@ -609,10 +615,16 @@ const SalesModule = (function () {
             }
 
             if (item.ServiceDetails.WholesaleType === 'Carbonless Print') {
-                const updatedPrice = calculateServicePrice(item.ServiceType, item.Quantity, item.ServiceDetails);
-                if (Number.isFinite(updatedPrice) && updatedPrice > 0) {
-                    item.UnitPrice = updatedPrice;
-                    item.Total = updatedPrice;
+                const optionKey = buildCarbonlessOptionKey(
+                    item.ServiceDetails.PaperSize,
+                    item.ServiceDetails.Ply,
+                    item.Quantity);
+                const unitPrice = getWholesaleUnitPrice(optionKey);
+                if (Number.isFinite(unitPrice) && unitPrice > 0) {
+                    item.UnitPrice = unitPrice;
+                    item.ServiceDetails.WholesaleOptionKey = optionKey;
+                    item.ServiceDetails.WholesaleUnitPrice = unitPrice;
+                    item.Total = Math.round(unitPrice * 100) / 100;
                     changed = true;
                 }
             } else if (item.ServiceDetails.WholesaleType === 'Newsprint') {
@@ -1180,76 +1192,72 @@ const SalesModule = (function () {
                 const wholesaleType = $('#wholesaleType').val();
 
                 if (wholesaleType === 'Carbonless Print') {
-                    const paperItemValue = $('#wholesalePaperItem').val();
-                    const selectedPaper = wholesaleCarbonlessItemsById[String(paperItemValue)];
                     const paperSize = $('#wholesalePaperSize').val();
-                    const paperLayer = $('#wholesalePaperLayer').val();
-                    const paperColor = ($('#wholesalePaperColor').val() || '').trim();
+                    const ply = $('#wholesalePly').val();
+                    const plyCount = getPlyMultiplier(ply);
+                    const topColor = ($('#wholesaleTopColor').val() || '').trim();
+                    const middle1Color = plyCount >= 3 ? ($('#wholesaleMiddle1Color').val() || '').trim() : null;
+                    const middle2Color = plyCount >= 4 ? ($('#wholesaleMiddle2Color').val() || '').trim() : null;
+                    const middle3Color = plyCount >= 5 ? ($('#wholesaleMiddle3Color').val() || '').trim() : null;
+                    const bottomColor = ($('#wholesaleBottomColor').val() || '').trim();
                     const wholesaleQty = Number($('#wholesaleQuantity').val());
-                    const printColor = $('#wholesalePrintColor').val();
-                    const pageCount = Number($('#wholesalePageCount').val());
-                    const copies = Number($('#wholesaleCopies').val());
-                    const printSide = $('#wholesalePrintSide').val();
 
-                    if (!paperItemValue || !selectedPaper) {
-                        alert('Please select a carbonless paper from Wholesale Printing Service inventory');
+                    if (!topColor || !bottomColor ||
+                        (plyCount >= 3 && !middle1Color) ||
+                        (plyCount >= 4 && !middle2Color) ||
+                        (plyCount >= 5 && !middle3Color)) {
+                        alert('Please select valid color options (or N/A) for all enabled color fields.');
                         return;
                     }
 
                     if (!Number.isInteger(wholesaleQty) || wholesaleQty < 1 || wholesaleQty > 10000) {
-                        alert('Quantity must be a whole number from 1 to 10,000');
+                        alert('Quantity (Booklets) must be a whole number from 1 to 10,000');
                         return;
                     }
 
-                    if (!Number.isInteger(pageCount) || pageCount < 1 || pageCount > 10000 ||
-                        !Number.isInteger(copies) || copies < 1 || copies > 10000) {
-                        alert('Pages and copies must be whole numbers from 1 to 10,000');
-                        return;
-                    }
-
-                    const wholesaleOptionKey = buildCarbonlessOptionKey(paperSize, paperLayer);
+                    const wholesaleOptionKey = buildCarbonlessOptionKey(paperSize, ply, wholesaleQty);
                     const wholesaleUnitPrice = getWholesaleUnitPrice(wholesaleOptionKey);
-                    const paperSheets = calculatePaperSheets(pageCount, copies, printSide);
-                    const layerColorLabel = paperColor ? `${paperLayer} ${paperColor}` : paperLayer;
+                    const totalSheets = wholesaleQty * 50 * plyCount;
 
-                    itemName = `Wholesale Printing (Carbonless Print) - ${selectedPaper.itemName} [${paperSize} - ${layerColorLabel}, ${wholesaleQty} pack${wholesaleQty === 1 ? '' : 's'} + ${printColor}: ${pageCount}p x ${copies}c]`;
-                    quantity = wholesaleQty;
                     serviceDetails = {
                         WholesaleType: 'Carbonless Print',
-                        PaperType: paperItemValue,
-                        PaperTypeLabel: selectedPaper.itemName,
                         PaperSize: paperSize,
-                        PaperLayer: paperLayer,
-                        PaperColor: paperColor,
+                        Ply: ply,
+                        TopColor: topColor,
+                        Middle1Color: middle1Color,
+                        Middle2Color: middle2Color,
+                        Middle3Color: middle3Color,
+                        BottomColor: bottomColor,
                         WholesaleOptionKey: wholesaleOptionKey,
                         WholesaleUnitPrice: wholesaleUnitPrice,
                         WholesaleQuantity: wholesaleQty,
-                        PrintColor: printColor,
-                        PageCount: pageCount,
-                        Copies: copies,
-                        PrintSide: printSide,
-                        PaperNeeded: paperSheets
+                        PaperNeeded: totalSheets
                     };
+
+                    const colorSummary = formatCarbonlessColorSummary(serviceDetails);
+                    itemName = `Wholesale Printing (Carbonless Print) - ${paperSize} (${ply}) [${colorSummary}] (${wholesaleQty} bklt${wholesaleQty === 1 ? '' : 's'})`;
+                    quantity = wholesaleQty;
                 } else {
-                    const newsprintItemValue = $('#wholesaleNewsprintItem').val() || '';
-                    const selectedNewsprint = newsprintItemValue ? wholesaleNewsprintItemsById[String(newsprintItemValue)] : null;
+                    const formType = ($('#wholesaleNewsprintForm').val() || '').trim();
                     const paperSize = $('#wholesaleNewsprintSize').val();
                     const wholesaleQty = Number($('#wholesaleNewsprintQuantity').val());
 
                     if (!Number.isInteger(wholesaleQty) || wholesaleQty < 1 || wholesaleQty > 10000) {
-                        alert('Quantity must be a whole number from 1 to 10,000');
+                        alert('Quantity (Reams) must be a whole number from 1 to 10,000');
                         return;
                     }
 
                     const wholesaleOptionKey = `Newsprint - ${paperSize}`;
                     const wholesaleUnitPrice = getWholesaleUnitPrice(wholesaleOptionKey);
-                    const label = selectedNewsprint ? selectedNewsprint.itemName : `Newsprint (${paperSize})`;
+                    const label = `Newsprint (${paperSize})`;
+                    const formPrefix = formType ? `${formType} - ` : '';
 
-                    itemName = `Wholesale Printing (Newsprint) - ${label} [${paperSize}] (${wholesaleQty} pack${wholesaleQty === 1 ? '' : 's'})`;
+                    itemName = `Wholesale Printing (Newsprint) - ${formPrefix}${label} (${wholesaleQty} ream${wholesaleQty === 1 ? '' : 's'})`;
                     quantity = wholesaleQty;
                     serviceDetails = {
                         WholesaleType: 'Newsprint',
-                        PaperType: newsprintItemValue || null,
+                        FormType: formType || null,
+                        PaperType: null,
                         PaperTypeLabel: label,
                         PaperSize: paperSize,
                         WholesaleOptionKey: wholesaleOptionKey,
@@ -1268,7 +1276,9 @@ const SalesModule = (function () {
             const isWholeServicePrice =
                 serviceType === 'Printing' ||
                 serviceType === 'Photocopy' ||
-                (serviceType === 'Wholesale Printing Service' && serviceDetails.WholesaleType === 'Carbonless Print');
+                (serviceType === 'Wholesale Printing Service' &&
+                 serviceDetails &&
+                 serviceDetails.WholesaleType === 'Carbonless Print');
 
             const itemTotal = Math.round(unitPrice * (isWholeServicePrice ? 1 : quantity) * 100) / 100;
             const serviceItem = {
@@ -1294,14 +1304,16 @@ const SalesModule = (function () {
                 $('#laminationPriceDisplay').val('₱0.00');
                 $('#laminationQuantity').val(1);
             } else if (serviceType === 'Wholesale Printing Service') {
-                $('#wholesalePaperItem').val('');
-                $('#wholesalePaperTypeInfo').val('');
-                $('#wholesalePaperSize').val('Short');
-                $('#wholesalePaperLayer').val('Top');
-                updateWholesaleCarbonlessColorOptions('White');
-                $('#wholesaleQuantity').val(1);
-                $('#wholesalePageCount').val(1);
-                $('#wholesaleCopies').val(1);
+                $('#wholesalePaperSize').val('1/4 Long');
+                $('#wholesalePly').val('50X2');
+                $('#wholesaleQuantity').val(10);
+                $('#wholesaleTopColor').val('White');
+                $('#wholesaleMiddle1Color').val('');
+                $('#wholesaleMiddle2Color').val('');
+                $('#wholesaleMiddle3Color').val('');
+                $('#wholesaleBottomColor').val('Yellow');
+                updateCarbonlessColorFieldsByPly();
+                $('#wholesaleNewsprintForm').val('');
                 $('#wholesaleNewsprintItem').val('');
                 $('#wholesaleNewsprintQuantity').val(1);
                 updateWholesaleDisplays();
@@ -1504,10 +1516,7 @@ const SalesModule = (function () {
             }
 
             if (item.ServiceType === 'Printing' ||
-                item.ServiceType === 'Photocopy' ||
-                (item.ServiceType === 'Wholesale Printing Service' &&
-                 item.ServiceDetails &&
-                 item.ServiceDetails.WholesaleType === 'Carbonless Print')) {
+                item.ServiceType === 'Photocopy') {
                 $(this).val(item.Quantity);
                 return;
             }
@@ -1531,10 +1540,24 @@ const SalesModule = (function () {
                 const label = item.ServiceDetails.LaminationItemLabel || item.ServiceDetails.Size || 'Lamination';
                 item.ItemName = `${item.ServiceType} - ${label} [${item.ServiceDetails.Size}] (${newQuantity} items)`;
                 $row.find('.cart-item-name').text(item.ItemName);
+            } else if (item.ServiceType === 'Wholesale Printing Service' && item.ServiceDetails && item.ServiceDetails.WholesaleType === 'Carbonless Print') {
+                item.ServiceDetails.WholesaleQuantity = newQuantity;
+                const optionKey = buildCarbonlessOptionKey(item.ServiceDetails.PaperSize, item.ServiceDetails.Ply, newQuantity);
+                const unitPrice = getWholesaleUnitPrice(optionKey);
+                item.UnitPrice = unitPrice;
+                item.Total = Math.round(unitPrice * 100) / 100;
+                item.ServiceDetails.WholesaleOptionKey = optionKey;
+                item.ServiceDetails.WholesaleUnitPrice = unitPrice;
+                item.ServiceDetails.PaperNeeded = newQuantity * 50 * getPlyMultiplier(item.ServiceDetails.Ply);
+                const colorSummary = formatCarbonlessColorSummary(item.ServiceDetails);
+                item.ItemName = `Wholesale Printing (Carbonless Print) - ${item.ServiceDetails.PaperSize} (${item.ServiceDetails.Ply}) [${colorSummary}] (${newQuantity} bklt${newQuantity === 1 ? '' : 's'})`;
+                $row.find('.cart-item-name').text(item.ItemName);
+                $row.find('td').eq(1).text(`₱${unitPrice.toFixed(2)}`);
             } else if (item.ServiceType === 'Wholesale Printing Service' && item.ServiceDetails && item.ServiceDetails.WholesaleType === 'Newsprint') {
                 item.ServiceDetails.WholesaleQuantity = newQuantity;
                 const label = item.ServiceDetails.PaperTypeLabel || `Newsprint (${item.ServiceDetails.PaperSize})`;
-                item.ItemName = `Wholesale Printing (Newsprint) - ${label} [${item.ServiceDetails.PaperSize}] (${newQuantity} pack${newQuantity === 1 ? '' : 's'})`;
+                const formPrefix = item.ServiceDetails.FormType ? `${item.ServiceDetails.FormType} - ` : '';
+                item.ItemName = `Wholesale Printing (Newsprint) - ${formPrefix}${label} (${newQuantity} ream${newQuantity === 1 ? '' : 's'})`;
                 $row.find('.cart-item-name').text(item.ItemName);
             }
 
@@ -1571,13 +1594,6 @@ const SalesModule = (function () {
                     return 0;
                 }
                 const wholesaleRate = getWholesaleUnitPrice(details.WholesaleOptionKey);
-                if (details.WholesaleType === 'Carbonless Print') {
-                    const printTotalPages = (details.PageCount || 0) * (details.Copies || 0);
-                    const printRate = servicePrices[`Printing:${details.PrintColor}`] || 0;
-                    const wholesaleTotal = wholesaleRate * (details.WholesaleQuantity || quantity || 1);
-                    const printingTotal = printRate * printTotalPages;
-                    return Math.round((wholesaleTotal + printingTotal) * 100) / 100;
-                }
                 return Math.round(wholesaleRate * 100) / 100;
             }
             default:
@@ -1646,7 +1662,7 @@ const SalesModule = (function () {
                            value="${item.Quantity}" 
                            min="1"
                            max="${item.ServiceType === 'Printing' || item.ServiceType === 'Photocopy' ? '100000000' : '10000'}"
-                           ${item.ServiceType === 'Printing' || item.ServiceType === 'Photocopy' || (item.ServiceType === 'Wholesale Printing Service' && item.ServiceDetails && item.ServiceDetails.WholesaleType === 'Carbonless Print') ? 'readonly' : ''}
+                           ${item.ServiceType === 'Printing' || item.ServiceType === 'Photocopy' ? 'readonly' : ''}
                            data-index="${index}"
                            data-id="${item.ItemID || 'service-' + index}">
                 </td>

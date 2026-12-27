@@ -93,9 +93,9 @@
         <span asp-validation-for="Size" class="text-danger"></span>
     </div>
 
-    <!-- 3b. Layer (Retail Products, Printing & Photocopy - Carbonless Paper only) -->
+    <!-- 3b. Layer / Ply (Carbonless Paper only) -->
     <div class="mb-3" id="layerDiv" style="display: none;">
-        <label asp-for="Layer">Layer <span class="text-danger">*</span></label>
+        <label asp-for="Layer" id="layerLabel">Layer <span class="text-danger">*</span></label>
         <select asp-for="Layer" id="LayerSelect" class="form-control" data-initial-value="@(Model?.Layer ?? "")">
             <option value="">-- Select Layer --</option>
         </select>
@@ -130,11 +130,12 @@
         <span asp-validation-for="Quantity" class="text-danger"></span>
     </div>
 
-    <!-- Unit (Retail Products only - Pack only) -->
+    <!-- Unit (Wholesale Printing Service: Booklet for Carbonless, Pack for others) -->
     <div class="mb-3" data-field="Unit" id="unitGroup" style="display: none;">
         <label asp-for="Unit">Unit <span class="text-danger">*</span></label>
         <select asp-for="Unit" id="Unit" class="form-control">
             <option value="Pack" selected>Pack</option>
+            <option value="Booklet">Booklet</option>
         </select>
         <span asp-validation-for="Unit" class="text-danger"></span>
     </div>
@@ -182,6 +183,7 @@
 
     <script>
         window.paperVariantCatalog = @Html.Raw(Json.Serialize(ViewBag.PaperVariantCatalog ?? new Dictionary<string, object>()));
+        window.wholesaleCarbonlessCatalog = @Html.Raw(Json.Serialize(ViewBag.WholesaleCarbonlessCatalog));
 
         (function () {
             'use strict';
@@ -194,6 +196,12 @@
             };
 
             var catalog = window.paperVariantCatalog || {};
+            var wholesaleCarbonless = window.wholesaleCarbonlessCatalog || {
+                sizes: ['1/4 Long', '1/3 Long', '1/2 Short', '1/2 Long', '1 Whole Short'],
+                plies: ['50X2', '50X3', '50X4', '50X5'],
+                unit: 'Booklet',
+                standardPrices: {}
+            };
             var form = document.getElementById('inventoryForm');
             var hiddenCategoryInput = document.getElementById('inventoryCategoryInput');
             var lockedCategoryDisplay = document.getElementById('lockedCategoryDisplay');
@@ -204,6 +212,7 @@
             var paperSizeGroup = document.getElementById('paperSizeGroup');
             var paperSizeSelect = document.getElementById('PaperSizeSelect');
             var layerContainer = document.getElementById('layerDiv');
+            var layerLabel = document.getElementById('layerLabel');
             var layerSelect = document.getElementById('LayerSelect');
             var colorContainer = document.querySelector('[data-field="Color"]');
             var colorSelect = document.getElementById('Color');
@@ -213,8 +222,47 @@
 
             var unitGroup = document.getElementById('unitGroup');
             var unitSelect = document.getElementById('Unit');
+            var unitPriceGroup = document.querySelector('[data-field="UnitPrice"]');
             var unitPriceLabel = document.getElementById('unitPriceLabel');
+            var unitPriceInput = document.getElementById('UnitPrice');
+            var reorderLevelGroup = document.querySelector('[data-field="ReorderLevel"]');
+            var reorderLevelInput = document.getElementById('ReorderLevelInput');
             var itemNameInput = document.getElementById('ItemName');
+
+            function isWholesaleCarbonlessSelected() {
+                var mode = hiddenCategoryInput ? hiddenCategoryInput.value : 'printing';
+                return mode === 'wholesale' && normalizePaperName(getSelectedPaperName()).toLowerCase() === 'carbonless paper';
+            }
+
+            function syncWholesaleUnitAndPrice() {
+                var mode = hiddenCategoryInput ? hiddenCategoryInput.value : 'printing';
+                if (mode !== 'wholesale') return;
+
+                var isCarb = isWholesaleCarbonlessSelected();
+                if (unitSelect) {
+                    Array.from(unitSelect.options).forEach(function (opt) {
+                        opt.disabled = isCarb ? (opt.value !== 'Booklet') : (opt.value !== 'Pack');
+                    });
+                    unitSelect.value = isCarb ? 'Booklet' : 'Pack';
+                }
+
+                if (unitPriceLabel) {
+                    unitPriceLabel.innerHTML = isCarb
+                        ? 'Unit Price per Booklet <span class="text-danger">*</span>'
+                        : 'Unit Price <span class="text-danger">*</span>';
+                }
+
+                if (isCarb && unitPriceInput && paperSizeSelect && layerSelect && paperSizeSelect.value && layerSelect.value) {
+                    var priceMap = wholesaleCarbonless.standardPrices || {};
+                    var lookupKey = paperSizeSelect.value + '|' + layerSelect.value;
+                    var matchedKey = Object.keys(priceMap).find(function (k) {
+                        return k.toLowerCase() === lookupKey.toLowerCase();
+                    });
+                    if (matchedKey && priceMap[matchedKey] > 0) {
+                        unitPriceInput.value = Number(priceMap[matchedKey]).toFixed(2);
+                    }
+                }
+            }
 
             var userEditedItemName = Boolean(itemNameInput && itemNameInput.value.trim().length > 0);
             if (itemNameInput) {
@@ -342,10 +390,25 @@
                 var preferredLayer = useInitialValues && layerSelect ? (layerSelect.dataset.initialValue || layerSelect.value) : (layerSelect ? layerSelect.value : '');
                 var preferredColor = useInitialValues && colorSelect ? (colorSelect.dataset.initialValue || colorSelect.value) : (colorSelect ? colorSelect.value : '');
 
+                if (isWholesaleCarbonlessSelected()) {
+                    if (layerLabel) layerLabel.innerHTML = 'Ply / Sets <span class="text-danger">*</span>';
+                    populateSelect(paperSizeSelect, '-- Select Booklet Size --', wholesaleCarbonless.sizes || [], preferredSize);
+                    setContainerVisible(paperSizeGroup, paperSizeSelect, true, true);
+                    populateSelect(layerSelect, '-- Select Ply / Sets --', wholesaleCarbonless.plies || [], preferredLayer);
+                    setContainerVisible(layerContainer, layerSelect, true, true);
+                    setContainerVisible(colorContainer, colorSelect, false, false);
+                    syncWholesaleUnitAndPrice();
+                    updateSuggestedItemName();
+                    return;
+                }
+
+                if (layerLabel) layerLabel.innerHTML = 'Layer <span class="text-danger">*</span>';
+
                 if (!paperName || !rule) {
                     setContainerVisible(paperSizeGroup, paperSizeSelect, false, false);
                     setContainerVisible(layerContainer, layerSelect, false, false);
                     setContainerVisible(colorContainer, colorSelect, false, false);
+                    syncWholesaleUnitAndPrice();
                     return;
                 }
 
@@ -364,6 +427,7 @@
                 }
 
                 updateColorOptions(rule, preferredColor);
+                syncWholesaleUnitAndPrice();
                 updateSuggestedItemName();
             }
 
@@ -380,10 +444,10 @@
 
                 var isWholesale = (mode === 'wholesale');
                 var isPaperService = (mode === 'printing' || mode === 'photocopy');
-                var usesPaperTypeFields = (isWholesale || isPaperService);
+                var usesPaperTypeFields = isPaperService;
                 var isLamination = (mode === 'lamination');
 
-                // Type of Paper + paper variant fields (Wholesale Printing Service, Printing & Photocopy)
+                // Type of Paper + paper variant fields (Printing & Photocopy only)
                 setContainerVisible(paperTypeGroup, paperTypeSelect, usesPaperTypeFields, usesPaperTypeFields);
                 if (usesPaperTypeFields) {
                     updatePaperVariantFields(useInitialValues);
@@ -399,14 +463,13 @@
                     laminationSizeSelect.value = laminationSizeSelect.dataset.initialValue;
                 }
 
-                // Unit field: Wholesale Printing Service ONLY (Pack only)
-                setContainerVisible(unitGroup, unitSelect, isWholesale, isWholesale);
-                if (isWholesale && unitSelect) {
-                    unitSelect.value = 'Pack';
-                }
+                // Wholesale Add Item form includes only Item Name and Quantity
+                setContainerVisible(unitGroup, unitSelect, false, false);
+                setContainerVisible(unitPriceGroup, unitPriceInput, !isWholesale, !isWholesale);
+                setContainerVisible(reorderLevelGroup, reorderLevelInput, !isWholesale, false);
 
                 // Unit Price vs Unit Price per Piece
-                if (unitPriceLabel) {
+                if (unitPriceLabel && !isWholesale) {
                     unitPriceLabel.innerHTML = (isPaperService || isLamination)
                         ? 'Unit Price per Piece <span class="text-danger">*</span>'
                         : 'Unit Price <span class="text-danger">*</span>';
@@ -429,12 +492,18 @@
             }
 
             if (paperSizeSelect) {
-                paperSizeSelect.addEventListener('change', updateSuggestedItemName);
+                paperSizeSelect.addEventListener('change', function () {
+                    syncWholesaleUnitAndPrice();
+                    updateSuggestedItemName();
+                });
             }
 
             if (layerSelect) {
                 layerSelect.addEventListener('change', function () {
-                    updateColorOptions(getPaperRule(getSelectedPaperName()), '');
+                    if (!isWholesaleCarbonlessSelected()) {
+                        updateColorOptions(getPaperRule(getSelectedPaperName()), '');
+                    }
+                    syncWholesaleUnitAndPrice();
                     updateSuggestedItemName();
                 });
             }
@@ -445,7 +514,7 @@
 
             if (form) {
                 form.addEventListener('submit', function () {
-                    [paperTypeGroup, paperSizeGroup, layerContainer, colorContainer, laminationSizeGroup, unitGroup].forEach(function (container) {
+                    [paperTypeGroup, paperSizeGroup, layerContainer, colorContainer, laminationSizeGroup, unitGroup, unitPriceGroup, reorderLevelGroup].forEach(function (container) {
                         if (container && container.style.display === 'none') {
                             container.querySelectorAll('input, select').forEach(function (el) {
                                 el.value = '';
