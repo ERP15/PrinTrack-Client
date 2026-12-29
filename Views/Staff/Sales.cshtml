@@ -32,10 +32,6 @@
                         <i class="fa-solid fa-print me-2"></i>
                         <span id="printingSectionTitle">Printing Details</span>
                     </h5>
-                    <button type="button" class="btn btn-outline-primary" id="editPrintingPrices">
-                        <i class="fa-solid fa-pen-to-square me-2"></i>
-                        Edit Price
-                    </button>
                 </div>
                 <div class="row">
                     <div class="col-md-3">
@@ -119,10 +115,6 @@
                         <i class="fa-solid fa-layer-group me-2"></i>
                         Lamination Details
                     </h5>
-                    <button type="button" class="btn btn-outline-primary" id="editLaminationPrice">
-                        <i class="fa-solid fa-pen-to-square me-2"></i>
-                        Edit Price
-                    </button>
                 </div>
                 <div class="row g-3">
                     <div class="col-md-3">
@@ -168,23 +160,20 @@
                         <i class="fa-solid fa-boxes-stacked me-2"></i>
                         Wholesale Printing Service Details
                     </h5>
-                    <button type="button" class="btn btn-outline-primary" id="editWholesalePrices">
-                        <i class="fa-solid fa-pen-to-square me-2"></i>
-                        Edit Price
-                    </button>
                 </div>
 
                 <div class="row mb-3">
                     <div class="col-md-4">
                         <label class="form-label fw-semibold" for="wholesaleType">Wholesale Type</label>
                         <select id="wholesaleType" class="form-select">
+                            <option value="Bond Paper">Bond Paper</option>
                             <option value="Carbonless Print">Carbonless Print</option>
                             <option value="Newsprint">Newsprint</option>
                         </select>
                     </div>
                 </div>
 
-                <!-- CARBONLESS PRINT SUB-SECTION -->
+                <!-- BOND PAPER / CARBONLESS PRINT SUB-SECTION -->
                 <div id="wholesaleCarbonlessFields">
                     <div class="row g-3">
                         <div class="col-md-4">
@@ -235,6 +224,7 @@
                             <select id="wholesaleMiddle1Color" class="form-select" disabled>
                                 <option value="">-- Disabled --</option>
                                 <option value="N/A">N/A</option>
+                                <option value="White">White</option>
                                 <option value="Yellow">Yellow</option>
                                 <option value="Blue">Blue</option>
                                 <option value="Green">Green</option>
@@ -246,6 +236,7 @@
                             <select id="wholesaleMiddle2Color" class="form-select" disabled>
                                 <option value="">-- Disabled --</option>
                                 <option value="N/A">N/A</option>
+                                <option value="White">White</option>
                                 <option value="Yellow">Yellow</option>
                                 <option value="Blue">Blue</option>
                                 <option value="Green">Green</option>
@@ -257,6 +248,7 @@
                             <select id="wholesaleMiddle3Color" class="form-select" disabled>
                                 <option value="">-- Disabled --</option>
                                 <option value="N/A">N/A</option>
+                                <option value="White">White</option>
                                 <option value="Yellow">Yellow</option>
                                 <option value="Blue">Blue</option>
                                 <option value="Green">Green</option>
@@ -266,6 +258,7 @@
                         <div class="col-md">
                             <label class="form-label" for="wholesaleBottomColor">Bottom Color</label>
                             <select id="wholesaleBottomColor" class="form-select">
+                                <option value="White">White</option>
                                 <option value="Yellow" selected>Yellow</option>
                                 <option value="Blue">Blue</option>
                                 <option value="Green">Green</option>
@@ -277,8 +270,16 @@
 
                     <div class="row g-3 mt-1">
                         <div class="col-md-4">
+                            <label class="form-label" for="wholesaleUnitPriceDisplay">Price per Booklet</label>
+                            <input type="text" id="wholesaleUnitPriceDisplay" class="form-control" value="₱50.00" readonly />
+                        </div>
+                        <div class="col-md-4">
                             <label class="form-label" for="wholesaleEstimatedTotal">Estimated Total Price</label>
-                            <input type="text" id="wholesaleEstimatedTotal" class="form-control fw-semibold" value="₱50.00" readonly />
+                            <input type="text" id="wholesaleEstimatedTotal" class="form-control fw-semibold" value="₱500.00" readonly />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" for="wholesalePaperConsumptionDisplay">Paper Consumption (per Color)</label>
+                            <input type="text" id="wholesalePaperConsumptionDisplay" class="form-control" value="125 pcs (0.25 ream) — Long" readonly />
                         </div>
                     </div>
                 </div>
@@ -413,95 +414,6 @@
             </div>
 
             @Html.AntiForgeryToken()
-        </div>
-    </div>
-    <div class="modal fade" id="editPrintingPricesModal" tabindex="-1" aria-labelledby="editPrintingPricesTitle" aria-hidden="true">
-        <div class="modal-dialog modal-lg">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title" id="editPrintingPricesTitle">Edit Printing and Photocopy Prices</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body">
-                    <p class="text-muted">Update the existing price for each service coverage option.</p>
-                    <div class="table-responsive">
-                        <table class="table align-middle">
-                            <thead>
-                                <tr>
-                                    <th>Service</th>
-                                    <th>Coverage</th>
-                                    <th>Price per page (₱)</th>
-                                </tr>
-                            </thead>
-                            <tbody id="printingPriceRows"></tbody>
-                        </table>
-                    </div>
-                    <div class="alert alert-danger d-none" id="printingPriceError" role="alert"></div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="button" class="btn btn-primary" id="savePrintingPrices">Save Prices</button>
-                </div>
-            </div>
-        </div>
-    </div>
-    <div class="modal fade" id="editLaminationPriceModal" tabindex="-1" aria-labelledby="editLaminationPriceTitle" aria-hidden="true">
-        <div class="modal-dialog modal-lg">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title" id="editLaminationPriceTitle">Edit Lamination Prices</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body">
-                    <p class="text-muted">Update the price per item for each Lamination option.</p>
-                    <div class="table-responsive">
-                        <table class="table align-middle">
-                            <thead>
-                                <tr>
-                                    <th>Item</th>
-                                    <th>Size</th>
-                                    <th>Price per item (₱)</th>
-                                </tr>
-                            </thead>
-                            <tbody id="laminationPriceRows"></tbody>
-                        </table>
-                    </div>
-                    <div class="alert alert-danger d-none" id="laminationPriceError" role="alert"></div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="button" class="btn btn-primary" id="saveLaminationPrice">Save Prices</button>
-                </div>
-            </div>
-        </div>
-    </div>
-    <div class="modal fade" id="editWholesalePricesModal" tabindex="-1" aria-labelledby="editWholesalePricesTitle" aria-hidden="true">
-        <div class="modal-dialog modal-lg">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title" id="editWholesalePricesTitle">Edit Wholesale Printing Service Prices</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body">
-                    <p class="text-muted">Update the wholesale price for Carbonless Print and per ream for Newsprint.</p>
-                    <div class="table-responsive" style="max-height: 60vh; overflow-y: auto;">
-                        <table class="table table-sm align-middle">
-                            <thead>
-                                <tr>
-                                    <th>Option</th>
-                                    <th style="width: 180px;">Unit Price (₱)</th>
-                                </tr>
-                            </thead>
-                            <tbody id="wholesalePriceRows"></tbody>
-                        </table>
-                    </div>
-                    <div class="alert alert-danger d-none" id="wholesalePriceError" role="alert"></div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="button" class="btn btn-primary" id="saveWholesalePrices">Save Prices</button>
-                </div>
-            </div>
         </div>
     </div>
 </div>

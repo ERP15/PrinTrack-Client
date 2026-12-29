@@ -1117,6 +1117,216 @@ namespace PrintTrack.Controllers
             return Json(new { success = true, message = "Wholesale price card updated successfully." });
         }
 
+        [HttpGet]
+        public JsonResult GetServicePriceCard(string serviceType)
+        {
+            var normalized = (serviceType ?? string.Empty).Trim();
+            if (!string.Equals(normalized, "Printing", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(normalized, "Photocopy", StringComparison.OrdinalIgnoreCase))
+            {
+                return Json(Array.Empty<object>());
+            }
+
+            var canonicalType = string.Equals(normalized, "Photocopy", StringComparison.OrdinalIgnoreCase)
+                ? "Photocopy"
+                : "Printing";
+
+            var optionOrder = new[]
+            {
+                "Black & White",
+                "Colored - Low",
+                "Colored - Medium",
+                "Colored - Full"
+            };
+
+            var prices = _context.ServicePrices
+                .AsNoTracking()
+                .Where(sp => sp.IsActive && sp.ServiceType == canonicalType)
+                .ToList()
+                .OrderBy(sp =>
+                {
+                    var idx = Array.IndexOf(optionOrder, sp.OptionKey);
+                    return idx >= 0 ? idx : optionOrder.Length;
+                })
+                .Select(sp => new
+                {
+                    serviceType = sp.ServiceType,
+                    optionKey = sp.OptionKey,
+                    unitPrice = sp.UnitPrice
+                })
+                .ToList();
+
+            return Json(prices);
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult UpdateServicePriceCard([FromBody] List<ServicePriceUpdateRequest>? updates)
+        {
+            const decimal maxPrice = 999999.99m;
+            var validOptions = new HashSet<string>(StringComparer.Ordinal)
+            {
+                "Black & White",
+                "Colored - Low",
+                "Colored - Medium",
+                "Colored - Full"
+            };
+
+            if (updates == null || updates.Count == 0 ||
+                updates.Any(update =>
+                    (update.ServiceType != "Printing" && update.ServiceType != "Photocopy") ||
+                    !validOptions.Contains(update.OptionKey) ||
+                    update.UnitPrice < 0.01m ||
+                    update.UnitPrice > maxPrice ||
+                    update.UnitPrice != decimal.Round(update.UnitPrice, 2, MidpointRounding.AwayFromZero)))
+            {
+                return BadRequest(new { success = false, message = "Valid service prices of at least ₱0.01 are required." });
+            }
+
+            var targetServiceTypes = updates.Select(u => u.ServiceType).Distinct(StringComparer.Ordinal).ToList();
+            if (targetServiceTypes.Count != 1)
+            {
+                return BadRequest(new { success = false, message = "All updates must belong to the same service type." });
+            }
+
+            var targetServiceType = targetServiceTypes[0];
+            if (updates.Select(u => u.OptionKey).Distinct(StringComparer.Ordinal).Count() != updates.Count)
+            {
+                return BadRequest(new { success = false, message = "Each coverage option can only be updated once." });
+            }
+
+            using var transaction = _context.Database.BeginTransaction();
+            var existingPrices = _context.ServicePrices
+                .Where(sp => sp.IsActive && sp.ServiceType == targetServiceType)
+                .ToList();
+
+            var beforeValues = existingPrices.Select(p => new
+            {
+                p.ServiceType,
+                p.OptionKey,
+                p.UnitPrice
+            }).ToList();
+
+            foreach (var update in updates)
+            {
+                var existing = existingPrices.FirstOrDefault(p =>
+                    string.Equals(p.OptionKey, update.OptionKey, StringComparison.Ordinal));
+                if (existing != null)
+                {
+                    existing.UnitPrice = update.UnitPrice;
+                    existing.IsActive = true;
+                }
+                else
+                {
+                    _context.ServicePrices.Add(new ServicePrice
+                    {
+                        ServiceType = targetServiceType,
+                        OptionKey = update.OptionKey,
+                        UnitPrice = update.UnitPrice,
+                        IsActive = true
+                    });
+                }
+            }
+
+            _context.SaveChanges();
+            _context.AuditLogs.Add(AuditLogHelper.CreateEntry(
+                actor: User,
+                action: $"Updated {targetServiceType} price card.",
+                entityType: "ServicePrice",
+                entityId: null,
+                beforeValues: beforeValues,
+                afterValues: updates.Select(u => new { u.ServiceType, u.OptionKey, u.UnitPrice }).ToList()));
+            _context.SaveChanges();
+            transaction.Commit();
+
+            return Json(new { success = true, message = $"{targetServiceType} price card updated successfully." });
+        }
+
+        public sealed class LaminationPriceCardUpdateRequest
+        {
+            public int ItemID { get; set; }
+            public decimal UnitPrice { get; set; }
+        }
+
+        [HttpGet]
+        public JsonResult GetLaminationPriceCard()
+        {
+            var items = _context.Inventory
+                .AsNoTracking()
+                .Include(i => i.CategoryNavigation)
+                .OrderBy(i => i.ItemName)
+                .ThenBy(i => i.Size)
+                .ToList()
+                .Where(i => PaperVariantCatalog.ResolvePrimaryInventoryCategoryKey(i) == "lamination")
+                .Select(i => new
+                {
+                    itemId = i.ItemID,
+                    itemName = i.ItemName,
+                    size = i.Size ?? "-",
+                    unitPrice = i.UnitPrice
+                })
+                .ToList();
+
+            return Json(items);
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult UpdateLaminationPriceCard([FromBody] List<LaminationPriceCardUpdateRequest>? updates)
+        {
+            const decimal maxPrice = 999999.99m;
+            if (updates == null || updates.Count == 0 ||
+                updates.Any(update =>
+                    update.ItemID <= 0 ||
+                    update.UnitPrice < 0.01m ||
+                    update.UnitPrice > maxPrice ||
+                    update.UnitPrice != decimal.Round(update.UnitPrice, 2, MidpointRounding.AwayFromZero)))
+            {
+                return BadRequest(new { success = false, message = "Valid lamination prices of at least ₱0.01 are required." });
+            }
+
+            if (updates.Select(u => u.ItemID).Distinct().Count() != updates.Count)
+            {
+                return BadRequest(new { success = false, message = "Each lamination item can only be updated once." });
+            }
+
+            var requestedIds = updates.Select(u => u.ItemID).ToList();
+
+            using var transaction = _context.Database.BeginTransaction();
+            var items = _context.Inventory
+                .Include(i => i.CategoryNavigation)
+                .Where(i => requestedIds.Contains(i.ItemID))
+                .ToList()
+                .Where(i => PaperVariantCatalog.ResolvePrimaryInventoryCategoryKey(i) == "lamination")
+                .ToList();
+
+            if (items.Count != updates.Count)
+            {
+                return BadRequest(new { success = false, message = "One or more lamination items could not be found." });
+            }
+
+            var beforeValues = items.Select(i => new { i.ItemID, i.ItemName, i.Size, i.UnitPrice }).ToList();
+
+            foreach (var item in items)
+            {
+                var update = updates.Single(u => u.ItemID == item.ItemID);
+                item.UnitPrice = update.UnitPrice;
+            }
+
+            _context.SaveChanges();
+            _context.AuditLogs.Add(AuditLogHelper.CreateEntry(
+                actor: User,
+                action: "Updated Lamination price card.",
+                entityType: "Inventory",
+                entityId: null,
+                beforeValues: beforeValues,
+                afterValues: items.Select(i => new { i.ItemID, i.ItemName, i.Size, i.UnitPrice }).ToList()));
+            _context.SaveChanges();
+            transaction.Commit();
+
+            return Json(new { success = true, message = "Lamination price card updated successfully." });
+        }
+
         private int CalculateReorderLevel(int quantity)
         {
             return (int)Math.Ceiling(quantity * 0.20);

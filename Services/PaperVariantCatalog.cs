@@ -62,72 +62,141 @@ namespace PrintTrack.Services
             "50X5"
         };
 
+        public static readonly IReadOnlyDictionary<string, decimal> DefaultBondPaperBookletPrices =
+            new Dictionary<string, decimal>(StringComparer.Ordinal)
+            {
+                // 1/4 Long
+                ["Bond Paper 1/4 Long 50X2"] = 50.00m,
+                ["Bond Paper 1/4 Long 50X3"] = 55.00m,
+                ["Bond Paper 1/4 Long 50X4"] = 70.00m,
+                ["Bond Paper 1/4 Long 50X5"] = 80.00m,
+
+                // 1/3 Long
+                ["Bond Paper 1/3 Long 50X2"] = 55.00m,
+                ["Bond Paper 1/3 Long 50X3"] = 60.00m,
+                ["Bond Paper 1/3 Long 50X4"] = 70.00m,
+                ["Bond Paper 1/3 Long 50X5"] = 90.00m,
+
+                // 1/2 Short
+                ["Bond Paper 1/2 Short 50X2"] = 80.00m,
+                ["Bond Paper 1/2 Short 50X3"] = 85.00m,
+                ["Bond Paper 1/2 Short 50X4"] = 90.00m,
+                ["Bond Paper 1/2 Short 50X5"] = 125.00m,
+
+                // 1/2 Long
+                ["Bond Paper 1/2 Long 50X2"] = 85.00m,
+                ["Bond Paper 1/2 Long 50X3"] = 95.00m,
+                ["Bond Paper 1/2 Long 50X4"] = 110.00m,
+                ["Bond Paper 1/2 Long 50X5"] = 125.00m,
+
+                // 1 Whole Short
+                ["Bond Paper 1 Whole Short 50X2"] = 150.00m,
+                ["Bond Paper 1 Whole Short 50X3"] = 175.00m,
+                ["Bond Paper 1 Whole Short 50X4"] = 200.00m,
+                ["Bond Paper 1 Whole Short 50X5"] = 255.00m
+            };
+
+        public static readonly IReadOnlyDictionary<string, decimal> DefaultBondPaperBooklet100Prices =
+            new Dictionary<string, decimal>(StringComparer.Ordinal)
+            {
+                // 1/4 Long (100 Bklts)
+                ["Bond Paper 1/4 Long 50X2 (100+)"] = 45.00m,
+                ["Bond Paper 1/4 Long 50X3 (100+)"] = 55.00m,
+                ["Bond Paper 1/4 Long 50X4 (100+)"] = 60.00m,
+                ["Bond Paper 1/4 Long 50X5 (100+)"] = 75.00m,
+
+                // 1/3 Long (100 Bklts)
+                ["Bond Paper 1/3 Long 50X2 (100+)"] = 55.00m,
+                ["Bond Paper 1/3 Long 50X3 (100+)"] = 60.00m,
+                ["Bond Paper 1/3 Long 50X4 (100+)"] = 75.00m,
+                ["Bond Paper 1/3 Long 50X5 (100+)"] = 90.00m,
+
+                // 1/2 Short (100 Bklts)
+                ["Bond Paper 1/2 Short 50X2 (100+)"] = 70.00m,
+                ["Bond Paper 1/2 Short 50X3 (100+)"] = 75.00m,
+                ["Bond Paper 1/2 Short 50X4 (100+)"] = 85.00m,
+                ["Bond Paper 1/2 Short 50X5 (100+)"] = 120.00m,
+
+                // 1/2 Long (100 Bklts)
+                ["Bond Paper 1/2 Long 50X2 (100+)"] = 75.00m,
+                ["Bond Paper 1/2 Long 50X3 (100+)"] = 90.00m,
+                ["Bond Paper 1/2 Long 50X4 (100+)"] = 105.00m,
+                ["Bond Paper 1/2 Long 50X5 (100+)"] = 130.00m,
+
+                // 1 Whole Short (100 Bklts)
+                ["Bond Paper 1 Whole Short 50X2 (100+)"] = 145.00m,
+                ["Bond Paper 1 Whole Short 50X3 (100+)"] = 170.00m,
+                ["Bond Paper 1 Whole Short 50X4 (100+)"] = 193.00m,
+                ["Bond Paper 1 Whole Short 50X5 (100+)"] = 250.00m
+            };
+
+        // Carbonless Paper prices are 2x of the Bond Paper quotation prices
         public static readonly IReadOnlyDictionary<string, decimal> DefaultCarbonlessBookletPrices =
             new Dictionary<string, decimal>(StringComparer.Ordinal)
             {
                 // 1/4 Long
-                ["Carbonless 1/4 Long 50X2"] = 50.00m,
-                ["Carbonless 1/4 Long 50X3"] = 55.00m,
-                ["Carbonless 1/4 Long 50X4"] = 70.00m,
-                ["Carbonless 1/4 Long 50X5"] = 80.00m,
+                ["Carbonless 1/4 Long 50X2"] = 100.00m,
+                ["Carbonless 1/4 Long 50X3"] = 110.00m,
+                ["Carbonless 1/4 Long 50X4"] = 140.00m,
+                ["Carbonless 1/4 Long 50X5"] = 160.00m,
 
                 // 1/3 Long
-                ["Carbonless 1/3 Long 50X2"] = 55.00m,
-                ["Carbonless 1/3 Long 50X3"] = 60.00m,
-                ["Carbonless 1/3 Long 50X4"] = 70.00m,
-                ["Carbonless 1/3 Long 50X5"] = 90.00m,
+                ["Carbonless 1/3 Long 50X2"] = 110.00m,
+                ["Carbonless 1/3 Long 50X3"] = 120.00m,
+                ["Carbonless 1/3 Long 50X4"] = 140.00m,
+                ["Carbonless 1/3 Long 50X5"] = 180.00m,
 
                 // 1/2 Short
-                ["Carbonless 1/2 Short 50X2"] = 80.00m,
-                ["Carbonless 1/2 Short 50X3"] = 85.00m,
-                ["Carbonless 1/2 Short 50X4"] = 90.00m,
-                ["Carbonless 1/2 Short 50X5"] = 125.00m,
+                ["Carbonless 1/2 Short 50X2"] = 160.00m,
+                ["Carbonless 1/2 Short 50X3"] = 170.00m,
+                ["Carbonless 1/2 Short 50X4"] = 180.00m,
+                ["Carbonless 1/2 Short 50X5"] = 250.00m,
 
                 // 1/2 Long
-                ["Carbonless 1/2 Long 50X2"] = 85.00m,
-                ["Carbonless 1/2 Long 50X3"] = 95.00m,
-                ["Carbonless 1/2 Long 50X4"] = 110.00m,
-                ["Carbonless 1/2 Long 50X5"] = 125.00m,
+                ["Carbonless 1/2 Long 50X2"] = 170.00m,
+                ["Carbonless 1/2 Long 50X3"] = 190.00m,
+                ["Carbonless 1/2 Long 50X4"] = 220.00m,
+                ["Carbonless 1/2 Long 50X5"] = 250.00m,
 
                 // 1 Whole Short
-                ["Carbonless 1 Whole Short 50X2"] = 150.00m,
-                ["Carbonless 1 Whole Short 50X3"] = 175.00m,
-                ["Carbonless 1 Whole Short 50X4"] = 200.00m,
-                ["Carbonless 1 Whole Short 50X5"] = 255.00m
+                ["Carbonless 1 Whole Short 50X2"] = 300.00m,
+                ["Carbonless 1 Whole Short 50X3"] = 350.00m,
+                ["Carbonless 1 Whole Short 50X4"] = 400.00m,
+                ["Carbonless 1 Whole Short 50X5"] = 510.00m
             };
 
         public static readonly IReadOnlyDictionary<string, decimal> DefaultCarbonlessBooklet100Prices =
             new Dictionary<string, decimal>(StringComparer.Ordinal)
             {
                 // 1/4 Long (100 Bklts)
-                ["Carbonless 1/4 Long 50X2 (100+)"] = 45.00m,
-                ["Carbonless 1/4 Long 50X3 (100+)"] = 55.00m,
-                ["Carbonless 1/4 Long 50X4 (100+)"] = 60.00m,
-                ["Carbonless 1/4 Long 50X5 (100+)"] = 75.00m,
+                ["Carbonless 1/4 Long 50X2 (100+)"] = 90.00m,
+                ["Carbonless 1/4 Long 50X3 (100+)"] = 110.00m,
+                ["Carbonless 1/4 Long 50X4 (100+)"] = 120.00m,
+                ["Carbonless 1/4 Long 50X5 (100+)"] = 150.00m,
 
                 // 1/3 Long (100 Bklts)
-                ["Carbonless 1/3 Long 50X2 (100+)"] = 55.00m,
-                ["Carbonless 1/3 Long 50X3 (100+)"] = 60.00m,
-                ["Carbonless 1/3 Long 50X4 (100+)"] = 75.00m,
-                ["Carbonless 1/3 Long 50X5 (100+)"] = 90.00m,
+                ["Carbonless 1/3 Long 50X2 (100+)"] = 110.00m,
+                ["Carbonless 1/3 Long 50X3 (100+)"] = 120.00m,
+                ["Carbonless 1/3 Long 50X4 (100+)"] = 150.00m,
+                ["Carbonless 1/3 Long 50X5 (100+)"] = 180.00m,
 
                 // 1/2 Short (100 Bklts)
-                ["Carbonless 1/2 Short 50X2 (100+)"] = 70.00m,
-                ["Carbonless 1/2 Short 50X3 (100+)"] = 75.00m,
-                ["Carbonless 1/2 Short 50X4 (100+)"] = 85.00m,
-                ["Carbonless 1/2 Short 50X5 (100+)"] = 120.00m,
+                ["Carbonless 1/2 Short 50X2 (100+)"] = 140.00m,
+                ["Carbonless 1/2 Short 50X3 (100+)"] = 150.00m,
+                ["Carbonless 1/2 Short 50X4 (100+)"] = 170.00m,
+                ["Carbonless 1/2 Short 50X5 (100+)"] = 240.00m,
 
                 // 1/2 Long (100 Bklts)
-                ["Carbonless 1/2 Long 50X2 (100+)"] = 75.00m,
-                ["Carbonless 1/2 Long 50X3 (100+)"] = 90.00m,
-                ["Carbonless 1/2 Long 50X4 (100+)"] = 105.00m,
-                ["Carbonless 1/2 Long 50X5 (100+)"] = 130.00m,
+                ["Carbonless 1/2 Long 50X2 (100+)"] = 150.00m,
+                ["Carbonless 1/2 Long 50X3 (100+)"] = 180.00m,
+                ["Carbonless 1/2 Long 50X4 (100+)"] = 210.00m,
+                ["Carbonless 1/2 Long 50X5 (100+)"] = 260.00m,
 
                 // 1 Whole Short (100 Bklts)
-                ["Carbonless 1 Whole Short 50X2 (100+)"] = 145.00m,
-                ["Carbonless 1 Whole Short 50X3 (100+)"] = 170.00m,
-                ["Carbonless 1 Whole Short 50X4 (100+)"] = 193.00m,
-                ["Carbonless 1 Whole Short 50X5 (100+)"] = 250.00m
+                ["Carbonless 1 Whole Short 50X2 (100+)"] = 290.00m,
+                ["Carbonless 1 Whole Short 50X3 (100+)"] = 340.00m,
+                ["Carbonless 1 Whole Short 50X4 (100+)"] = 386.00m,
+                ["Carbonless 1 Whole Short 50X5 (100+)"] = 500.00m
             };
 
         public static readonly IReadOnlyDictionary<string, decimal> DefaultWholesaleServicePrices =
@@ -136,6 +205,25 @@ namespace PrintTrack.Services
         private static IReadOnlyDictionary<string, decimal> BuildDefaultWholesaleServicePrices()
         {
             var prices = new Dictionary<string, decimal>(StringComparer.Ordinal);
+            foreach (var size in CarbonlessBookletSizes)
+            {
+                foreach (var ply in CarbonlessBookletPlies)
+                {
+                    var bondStdKey = BuildBondPaperBookletOptionKey(size, ply, 10);
+                    if (DefaultBondPaperBookletPrices.TryGetValue(bondStdKey, out var bondStdPrice))
+                    {
+                        prices[bondStdKey] = bondStdPrice;
+                    }
+                }
+                foreach (var ply in CarbonlessBookletPlies)
+                {
+                    var bondBulkKey = BuildBondPaperBookletOptionKey(size, ply, 100);
+                    if (DefaultBondPaperBooklet100Prices.TryGetValue(bondBulkKey, out var bondBulkPrice))
+                    {
+                        prices[bondBulkKey] = bondBulkPrice;
+                    }
+                }
+            }
             foreach (var size in CarbonlessBookletSizes)
             {
                 foreach (var ply in CarbonlessBookletPlies)
@@ -160,6 +248,15 @@ namespace PrintTrack.Services
             return prices;
         }
 
+        public static string BuildBondPaperBookletOptionKey(string size, string ply, int quantity = 1)
+        {
+            var matchedSize = CarbonlessBookletSizes.FirstOrDefault(s => s.Equals(size?.Trim(), StringComparison.OrdinalIgnoreCase)) ?? size?.Trim() ?? string.Empty;
+            var matchedPly = CarbonlessBookletPlies.FirstOrDefault(p => p.Equals(ply?.Trim(), StringComparison.OrdinalIgnoreCase)) ?? ply?.Trim().ToUpperInvariant() ?? string.Empty;
+            return quantity >= 100
+                ? $"Bond Paper {matchedSize} {matchedPly} (100+)"
+                : $"Bond Paper {matchedSize} {matchedPly}";
+        }
+
         public static string BuildCarbonlessBookletOptionKey(string size, string ply, int quantity = 1)
         {
             var matchedSize = CarbonlessBookletSizes.FirstOrDefault(s => s.Equals(size?.Trim(), StringComparison.OrdinalIgnoreCase)) ?? size?.Trim() ?? string.Empty;
@@ -167,6 +264,43 @@ namespace PrintTrack.Services
             return quantity >= 100
                 ? $"Carbonless {matchedSize} {matchedPly} (100+)"
                 : $"Carbonless {matchedSize} {matchedPly}";
+        }
+
+        public static string BuildWholesaleBookletOptionKey(string wholesaleType, string size, string ply, int quantity = 1)
+        {
+            return string.Equals(wholesaleType?.Trim(), "Bond Paper", StringComparison.OrdinalIgnoreCase)
+                ? BuildBondPaperBookletOptionKey(size, ply, quantity)
+                : BuildCarbonlessBookletOptionKey(size, ply, quantity);
+        }
+
+        /// <summary>
+        /// Calculates per-color sheet consumption for a wholesale booklet order:
+        /// 1 booklet = 50 sets; sheets per color = ceil((bookletQty * 50) / outsPerFullSheet); 1 ream = 500 sheets.
+        /// </summary>
+        public static (string BasePaperSize, int OutsPerSheet, int SheetsPerColor, decimal ReamsPerColor) CalculateWholesaleBookletPaperConsumption(
+            string? bookletSize,
+            int bookletQty)
+        {
+            var normalized = (bookletSize ?? string.Empty).Trim();
+            var (basePaperSize, outsPerSheet) = normalized.ToLowerInvariant() switch
+            {
+                "1/4 long" => ("Long", 4),
+                "1/3 long" => ("Long", 3),
+                "1/2 short" => ("Short", 2),
+                "1/2 long" => ("Long", 2),
+                "1 whole short" => ("Short", 1),
+                _ => (normalized.Contains("Short", StringComparison.OrdinalIgnoreCase) ? "Short" : "Long", 1)
+            };
+
+            if (bookletQty <= 0)
+            {
+                return (basePaperSize, outsPerSheet, 0, 0m);
+            }
+
+            var totalSets = bookletQty * 50m;
+            var sheetsPerColor = (int)Math.Ceiling(totalSets / outsPerSheet);
+            var reamsPerColor = Math.Round(sheetsPerColor / 500m, 4, MidpointRounding.AwayFromZero);
+            return (basePaperSize, outsPerSheet, sheetsPerColor, reamsPerColor);
         }
 
         public static bool TryGetCarbonlessBookletDefaultPrice(string? size, string? ply, out decimal price)

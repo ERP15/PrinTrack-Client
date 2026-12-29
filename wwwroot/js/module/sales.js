@@ -8,52 +8,89 @@ const SalesModule = (function () {
     let wholesaleNewsprintItemsById = {};
     let servicePrices = {};
     const defaultWholesalePrices = {
-        // 1/4 Long
-        'Carbonless 1/4 Long 50X2': 50.00,
-        'Carbonless 1/4 Long 50X3': 55.00,
-        'Carbonless 1/4 Long 50X4': 70.00,
-        'Carbonless 1/4 Long 50X5': 80.00,
-        'Carbonless 1/4 Long 50X2 (100+)': 45.00,
-        'Carbonless 1/4 Long 50X3 (100+)': 55.00,
-        'Carbonless 1/4 Long 50X4 (100+)': 60.00,
-        'Carbonless 1/4 Long 50X5 (100+)': 75.00,
-        // 1/3 Long
-        'Carbonless 1/3 Long 50X2': 55.00,
-        'Carbonless 1/3 Long 50X3': 60.00,
-        'Carbonless 1/3 Long 50X4': 70.00,
-        'Carbonless 1/3 Long 50X5': 90.00,
-        'Carbonless 1/3 Long 50X2 (100+)': 55.00,
-        'Carbonless 1/3 Long 50X3 (100+)': 60.00,
-        'Carbonless 1/3 Long 50X4 (100+)': 75.00,
-        'Carbonless 1/3 Long 50X5 (100+)': 90.00,
-        // 1/2 Short
-        'Carbonless 1/2 Short 50X2': 80.00,
-        'Carbonless 1/2 Short 50X3': 85.00,
-        'Carbonless 1/2 Short 50X4': 90.00,
-        'Carbonless 1/2 Short 50X5': 125.00,
-        'Carbonless 1/2 Short 50X2 (100+)': 70.00,
-        'Carbonless 1/2 Short 50X3 (100+)': 75.00,
-        'Carbonless 1/2 Short 50X4 (100+)': 85.00,
-        'Carbonless 1/2 Short 50X5 (100+)': 120.00,
-        // 1/2 Long
-        'Carbonless 1/2 Long 50X2': 85.00,
-        'Carbonless 1/2 Long 50X3': 95.00,
-        'Carbonless 1/2 Long 50X4': 110.00,
-        'Carbonless 1/2 Long 50X5': 125.00,
-        'Carbonless 1/2 Long 50X2 (100+)': 75.00,
-        'Carbonless 1/2 Long 50X3 (100+)': 90.00,
-        'Carbonless 1/2 Long 50X4 (100+)': 105.00,
-        'Carbonless 1/2 Long 50X5 (100+)': 130.00,
-        // 1 Whole Short
-        'Carbonless 1 Whole Short 50X2': 150.00,
-        'Carbonless 1 Whole Short 50X3': 175.00,
-        'Carbonless 1 Whole Short 50X4': 200.00,
-        'Carbonless 1 Whole Short 50X5': 255.00,
-        'Carbonless 1 Whole Short 50X2 (100+)': 145.00,
-        'Carbonless 1 Whole Short 50X3 (100+)': 170.00,
-        'Carbonless 1 Whole Short 50X4 (100+)': 193.00,
-        'Carbonless 1 Whole Short 50X5 (100+)': 250.00,
-        // Newsprint
+        // Bond Paper (1x standard quotation per booklet)
+        'Bond Paper 1/4 Long 50X2': 50.00,
+        'Bond Paper 1/4 Long 50X3': 55.00,
+        'Bond Paper 1/4 Long 50X4': 70.00,
+        'Bond Paper 1/4 Long 50X5': 80.00,
+        'Bond Paper 1/4 Long 50X2 (100+)': 45.00,
+        'Bond Paper 1/4 Long 50X3 (100+)': 55.00,
+        'Bond Paper 1/4 Long 50X4 (100+)': 60.00,
+        'Bond Paper 1/4 Long 50X5 (100+)': 75.00,
+        'Bond Paper 1/3 Long 50X2': 55.00,
+        'Bond Paper 1/3 Long 50X3': 60.00,
+        'Bond Paper 1/3 Long 50X4': 70.00,
+        'Bond Paper 1/3 Long 50X5': 90.00,
+        'Bond Paper 1/3 Long 50X2 (100+)': 55.00,
+        'Bond Paper 1/3 Long 50X3 (100+)': 60.00,
+        'Bond Paper 1/3 Long 50X4 (100+)': 75.00,
+        'Bond Paper 1/3 Long 50X5 (100+)': 90.00,
+        'Bond Paper 1/2 Short 50X2': 80.00,
+        'Bond Paper 1/2 Short 50X3': 85.00,
+        'Bond Paper 1/2 Short 50X4': 90.00,
+        'Bond Paper 1/2 Short 50X5': 125.00,
+        'Bond Paper 1/2 Short 50X2 (100+)': 70.00,
+        'Bond Paper 1/2 Short 50X3 (100+)': 75.00,
+        'Bond Paper 1/2 Short 50X4 (100+)': 85.00,
+        'Bond Paper 1/2 Short 50X5 (100+)': 120.00,
+        'Bond Paper 1/2 Long 50X2': 85.00,
+        'Bond Paper 1/2 Long 50X3': 95.00,
+        'Bond Paper 1/2 Long 50X4': 110.00,
+        'Bond Paper 1/2 Long 50X5': 125.00,
+        'Bond Paper 1/2 Long 50X2 (100+)': 75.00,
+        'Bond Paper 1/2 Long 50X3 (100+)': 90.00,
+        'Bond Paper 1/2 Long 50X4 (100+)': 105.00,
+        'Bond Paper 1/2 Long 50X5 (100+)': 130.00,
+        'Bond Paper 1 Whole Short 50X2': 150.00,
+        'Bond Paper 1 Whole Short 50X3': 175.00,
+        'Bond Paper 1 Whole Short 50X4': 200.00,
+        'Bond Paper 1 Whole Short 50X5': 255.00,
+        'Bond Paper 1 Whole Short 50X2 (100+)': 145.00,
+        'Bond Paper 1 Whole Short 50X3 (100+)': 170.00,
+        'Bond Paper 1 Whole Short 50X4 (100+)': 193.00,
+        'Bond Paper 1 Whole Short 50X5 (100+)': 250.00,
+        // Carbonless Paper (2x of Bond Paper per booklet)
+        'Carbonless 1/4 Long 50X2': 100.00,
+        'Carbonless 1/4 Long 50X3': 110.00,
+        'Carbonless 1/4 Long 50X4': 140.00,
+        'Carbonless 1/4 Long 50X5': 160.00,
+        'Carbonless 1/4 Long 50X2 (100+)': 90.00,
+        'Carbonless 1/4 Long 50X3 (100+)': 110.00,
+        'Carbonless 1/4 Long 50X4 (100+)': 120.00,
+        'Carbonless 1/4 Long 50X5 (100+)': 150.00,
+        'Carbonless 1/3 Long 50X2': 110.00,
+        'Carbonless 1/3 Long 50X3': 120.00,
+        'Carbonless 1/3 Long 50X4': 140.00,
+        'Carbonless 1/3 Long 50X5': 180.00,
+        'Carbonless 1/3 Long 50X2 (100+)': 110.00,
+        'Carbonless 1/3 Long 50X3 (100+)': 120.00,
+        'Carbonless 1/3 Long 50X4 (100+)': 150.00,
+        'Carbonless 1/3 Long 50X5 (100+)': 180.00,
+        'Carbonless 1/2 Short 50X2': 160.00,
+        'Carbonless 1/2 Short 50X3': 170.00,
+        'Carbonless 1/2 Short 50X4': 180.00,
+        'Carbonless 1/2 Short 50X5': 250.00,
+        'Carbonless 1/2 Short 50X2 (100+)': 140.00,
+        'Carbonless 1/2 Short 50X3 (100+)': 150.00,
+        'Carbonless 1/2 Short 50X4 (100+)': 170.00,
+        'Carbonless 1/2 Short 50X5 (100+)': 240.00,
+        'Carbonless 1/2 Long 50X2': 170.00,
+        'Carbonless 1/2 Long 50X3': 190.00,
+        'Carbonless 1/2 Long 50X4': 220.00,
+        'Carbonless 1/2 Long 50X5': 250.00,
+        'Carbonless 1/2 Long 50X2 (100+)': 150.00,
+        'Carbonless 1/2 Long 50X3 (100+)': 180.00,
+        'Carbonless 1/2 Long 50X4 (100+)': 210.00,
+        'Carbonless 1/2 Long 50X5 (100+)': 260.00,
+        'Carbonless 1 Whole Short 50X2': 300.00,
+        'Carbonless 1 Whole Short 50X3': 350.00,
+        'Carbonless 1 Whole Short 50X4': 400.00,
+        'Carbonless 1 Whole Short 50X5': 510.00,
+        'Carbonless 1 Whole Short 50X2 (100+)': 290.00,
+        'Carbonless 1 Whole Short 50X3 (100+)': 340.00,
+        'Carbonless 1 Whole Short 50X4 (100+)': 386.00,
+        'Carbonless 1 Whole Short 50X5 (100+)': 500.00,
+        // Newsprint (Internal Company Forms — per ream)
         'Newsprint - Short': 350.00,
         'Newsprint - Long': 420.00
     };
@@ -110,7 +147,7 @@ const SalesModule = (function () {
         $('#pageCount').val(1);
         $('#copies').val(1);
         updatePaperSheetDisplay();
-        $('#wholesaleType').val('Carbonless Print');
+        $('#wholesaleType').val('Bond Paper');
         $('#wholesaleCarbonlessFields').show();
         $('#wholesaleNewsprintFields').hide();
         $('#wholesalePaperSize').val('1/4 Long');
@@ -400,12 +437,43 @@ const SalesModule = (function () {
         return parts.join(', ');
     }
 
-    function buildCarbonlessOptionKey(size, ply, quantity) {
+    function buildWholesaleBookletOptionKey(wholesaleType, size, ply, quantity) {
         const matchedSize = carbonlessBookletSizes.find(s => s.toLowerCase() === (size || '').trim().toLowerCase()) || '1/4 Long';
         const matchedPly = carbonlessPlies.find(p => p.toLowerCase() === (ply || '').trim().toLowerCase()) || '50X2';
+        const prefix = String(wholesaleType || '').trim().toLowerCase() === 'bond paper' ? 'Bond Paper' : 'Carbonless';
         return Number(quantity) >= 100
-            ? `Carbonless ${matchedSize} ${matchedPly} (100+)`
-            : `Carbonless ${matchedSize} ${matchedPly}`;
+            ? `${prefix} ${matchedSize} ${matchedPly} (100+)`
+            : `${prefix} ${matchedSize} ${matchedPly}`;
+    }
+
+    function calculateWholesaleBookletConsumption(size, quantity) {
+        const normalized = String(size || '').trim().toLowerCase();
+        let basePaperSize = 'Long';
+        let outs = 1;
+        if (normalized === '1/4 long') {
+            basePaperSize = 'Long';
+            outs = 4;
+        } else if (normalized === '1/3 long') {
+            basePaperSize = 'Long';
+            outs = 3;
+        } else if (normalized === '1/2 short') {
+            basePaperSize = 'Short';
+            outs = 2;
+        } else if (normalized === '1/2 long') {
+            basePaperSize = 'Long';
+            outs = 2;
+        } else if (normalized === '1 whole short') {
+            basePaperSize = 'Short';
+            outs = 1;
+        }
+
+        const qty = Number(quantity) || 0;
+        if (qty <= 0) {
+            return { basePaperSize, outs, sheetsPerColor: 0, reamsPerColor: 0 };
+        }
+        const sheetsPerColor = Math.ceil((qty * 50) / outs);
+        const reamsPerColor = Math.round((sheetsPerColor / 500) * 10000) / 10000;
+        return { basePaperSize, outs, sheetsPerColor, reamsPerColor };
     }
 
     function getPlyMultiplier(ply) {
@@ -438,11 +506,12 @@ const SalesModule = (function () {
     }
 
     function updateWholesaleDisplays() {
+        const wholesaleType = $('#wholesaleType').val() || 'Bond Paper';
         const carbSize = $('#wholesalePaperSize').val() || '1/4 Long';
         const carbPly = $('#wholesalePly').val() || '50X2';
         const wholesaleQty = Number($('#wholesaleQuantity').val()) || 0;
-        const carbOptionKey = buildCarbonlessOptionKey(carbSize, carbPly, wholesaleQty);
-        const carbUnitPrice = getWholesaleUnitPrice(carbOptionKey);
+        const bookletOptionKey = buildWholesaleBookletOptionKey(wholesaleType, carbSize, carbPly, wholesaleQty);
+        const bookletUnitPrice = getWholesaleUnitPrice(bookletOptionKey);
 
         $('.wholesale-booklet-preset').each(function () {
             const presetQty = parseInt($(this).attr('data-qty'), 10);
@@ -450,8 +519,16 @@ const SalesModule = (function () {
             $(this).toggleClass('btn-outline-secondary', presetQty !== wholesaleQty);
         });
 
-        const estimatedTotal = wholesaleQty > 0 ? Math.round(carbUnitPrice * 100) / 100 : 0;
+        $('#wholesaleUnitPriceDisplay').val(`₱${(Number.isFinite(bookletUnitPrice) && bookletUnitPrice > 0 ? bookletUnitPrice : 0).toFixed(2)}`);
+        const estimatedTotal = wholesaleQty > 0 ? Math.round((bookletUnitPrice * wholesaleQty) * 100) / 100 : 0;
         $('#wholesaleEstimatedTotal').val(`₱${(Number.isFinite(estimatedTotal) && estimatedTotal > 0 ? estimatedTotal : 0).toFixed(2)}`);
+
+        const consumption = calculateWholesaleBookletConsumption(carbSize, wholesaleQty);
+        $('#wholesalePaperConsumptionDisplay').val(
+            consumption.sheetsPerColor > 0
+                ? `${consumption.sheetsPerColor.toLocaleString()} pcs (${consumption.reamsPerColor.toFixed(2)} ream) — ${consumption.basePaperSize}`
+                : `0 pcs (0.00 ream) — ${consumption.basePaperSize}`
+        );
 
         const newsprintSize = $('#wholesaleNewsprintSize').val() || 'Short';
         const newsprintQty = Number($('#wholesaleNewsprintQuantity').val()) || 0;
@@ -614,8 +691,9 @@ const SalesModule = (function () {
                 return;
             }
 
-            if (item.ServiceDetails.WholesaleType === 'Carbonless Print') {
-                const optionKey = buildCarbonlessOptionKey(
+            if (item.ServiceDetails.WholesaleType === 'Bond Paper' || item.ServiceDetails.WholesaleType === 'Carbonless Print') {
+                const optionKey = buildWholesaleBookletOptionKey(
+                    item.ServiceDetails.WholesaleType,
                     item.ServiceDetails.PaperSize,
                     item.ServiceDetails.Ply,
                     item.Quantity);
@@ -624,7 +702,7 @@ const SalesModule = (function () {
                     item.UnitPrice = unitPrice;
                     item.ServiceDetails.WholesaleOptionKey = optionKey;
                     item.ServiceDetails.WholesaleUnitPrice = unitPrice;
-                    item.Total = Math.round(unitPrice * 100) / 100;
+                    item.Total = Math.round(unitPrice * item.Quantity * 100) / 100;
                     changed = true;
                 }
             } else if (item.ServiceDetails.WholesaleType === 'Newsprint') {
@@ -1191,7 +1269,7 @@ const SalesModule = (function () {
             } else if (serviceType === 'Wholesale Printing Service') {
                 const wholesaleType = $('#wholesaleType').val();
 
-                if (wholesaleType === 'Carbonless Print') {
+                if (wholesaleType === 'Bond Paper' || wholesaleType === 'Carbonless Print') {
                     const paperSize = $('#wholesalePaperSize').val();
                     const ply = $('#wholesalePly').val();
                     const plyCount = getPlyMultiplier(ply);
@@ -1215,13 +1293,17 @@ const SalesModule = (function () {
                         return;
                     }
 
-                    const wholesaleOptionKey = buildCarbonlessOptionKey(paperSize, ply, wholesaleQty);
+                    const wholesaleOptionKey = buildWholesaleBookletOptionKey(wholesaleType, paperSize, ply, wholesaleQty);
                     const wholesaleUnitPrice = getWholesaleUnitPrice(wholesaleOptionKey);
-                    const totalSheets = wholesaleQty * 50 * plyCount;
+                    const consumption = calculateWholesaleBookletConsumption(paperSize, wholesaleQty);
+                    const activeColors = [topColor, middle1Color, middle2Color, middle3Color, bottomColor]
+                        .filter(c => c && c.toUpperCase() !== 'N/A').length;
+                    const totalSheets = consumption.sheetsPerColor * Math.max(activeColors, 1);
 
                     serviceDetails = {
-                        WholesaleType: 'Carbonless Print',
+                        WholesaleType: wholesaleType,
                         PaperSize: paperSize,
+                        BasePaperSize: consumption.basePaperSize,
                         Ply: ply,
                         TopColor: topColor,
                         Middle1Color: middle1Color,
@@ -1231,11 +1313,13 @@ const SalesModule = (function () {
                         WholesaleOptionKey: wholesaleOptionKey,
                         WholesaleUnitPrice: wholesaleUnitPrice,
                         WholesaleQuantity: wholesaleQty,
+                        SheetsPerColor: consumption.sheetsPerColor,
+                        ReamsPerColor: consumption.reamsPerColor,
                         PaperNeeded: totalSheets
                     };
 
                     const colorSummary = formatCarbonlessColorSummary(serviceDetails);
-                    itemName = `Wholesale Printing (Carbonless Print) - ${paperSize} (${ply}) [${colorSummary}] (${wholesaleQty} bklt${wholesaleQty === 1 ? '' : 's'})`;
+                    itemName = `Wholesale Printing (${wholesaleType}) - ${paperSize} (${ply}) [${colorSummary}] (${wholesaleQty} bklt${wholesaleQty === 1 ? '' : 's'})`;
                     quantity = wholesaleQty;
                 } else {
                     const formType = ($('#wholesaleNewsprintForm').val() || '').trim();
@@ -1275,10 +1359,7 @@ const SalesModule = (function () {
 
             const isWholeServicePrice =
                 serviceType === 'Printing' ||
-                serviceType === 'Photocopy' ||
-                (serviceType === 'Wholesale Printing Service' &&
-                 serviceDetails &&
-                 serviceDetails.WholesaleType === 'Carbonless Print');
+                serviceType === 'Photocopy';
 
             const itemTotal = Math.round(unitPrice * (isWholeServicePrice ? 1 : quantity) * 100) / 100;
             const serviceItem = {
@@ -1390,10 +1471,7 @@ const SalesModule = (function () {
             const payloadCart = cartItems.map(item => {
                 const isWholeServicePrice =
                     item.ServiceType === 'Printing' ||
-                    item.ServiceType === 'Photocopy' ||
-                    (item.ServiceType === 'Wholesale Printing Service' &&
-                     item.ServiceDetails &&
-                     item.ServiceDetails.WholesaleType === 'Carbonless Print');
+                    item.ServiceType === 'Photocopy';
                 const subTotal = isWholeServicePrice
                     ? Math.round(item.Total * 100) / 100
                     : Math.round(item.Quantity * item.UnitPrice * 100) / 100;
@@ -1540,17 +1618,29 @@ const SalesModule = (function () {
                 const label = item.ServiceDetails.LaminationItemLabel || item.ServiceDetails.Size || 'Lamination';
                 item.ItemName = `${item.ServiceType} - ${label} [${item.ServiceDetails.Size}] (${newQuantity} items)`;
                 $row.find('.cart-item-name').text(item.ItemName);
-            } else if (item.ServiceType === 'Wholesale Printing Service' && item.ServiceDetails && item.ServiceDetails.WholesaleType === 'Carbonless Print') {
+            } else if (item.ServiceType === 'Wholesale Printing Service' && item.ServiceDetails &&
+                (item.ServiceDetails.WholesaleType === 'Bond Paper' || item.ServiceDetails.WholesaleType === 'Carbonless Print')) {
                 item.ServiceDetails.WholesaleQuantity = newQuantity;
-                const optionKey = buildCarbonlessOptionKey(item.ServiceDetails.PaperSize, item.ServiceDetails.Ply, newQuantity);
+                const optionKey = buildWholesaleBookletOptionKey(item.ServiceDetails.WholesaleType, item.ServiceDetails.PaperSize, item.ServiceDetails.Ply, newQuantity);
                 const unitPrice = getWholesaleUnitPrice(optionKey);
+                const consumption = calculateWholesaleBookletConsumption(item.ServiceDetails.PaperSize, newQuantity);
+                const activeColors = [
+                    item.ServiceDetails.TopColor,
+                    item.ServiceDetails.Middle1Color,
+                    item.ServiceDetails.Middle2Color,
+                    item.ServiceDetails.Middle3Color,
+                    item.ServiceDetails.BottomColor
+                ].filter(c => c && String(c).toUpperCase() !== 'N/A').length;
                 item.UnitPrice = unitPrice;
-                item.Total = Math.round(unitPrice * 100) / 100;
+                item.Total = Math.round((unitPrice * newQuantity) * 100) / 100;
                 item.ServiceDetails.WholesaleOptionKey = optionKey;
                 item.ServiceDetails.WholesaleUnitPrice = unitPrice;
-                item.ServiceDetails.PaperNeeded = newQuantity * 50 * getPlyMultiplier(item.ServiceDetails.Ply);
+                item.ServiceDetails.BasePaperSize = consumption.basePaperSize;
+                item.ServiceDetails.SheetsPerColor = consumption.sheetsPerColor;
+                item.ServiceDetails.ReamsPerColor = consumption.reamsPerColor;
+                item.ServiceDetails.PaperNeeded = consumption.sheetsPerColor * Math.max(activeColors, 1);
                 const colorSummary = formatCarbonlessColorSummary(item.ServiceDetails);
-                item.ItemName = `Wholesale Printing (Carbonless Print) - ${item.ServiceDetails.PaperSize} (${item.ServiceDetails.Ply}) [${colorSummary}] (${newQuantity} bklt${newQuantity === 1 ? '' : 's'})`;
+                item.ItemName = `Wholesale Printing (${item.ServiceDetails.WholesaleType}) - ${item.ServiceDetails.PaperSize} (${item.ServiceDetails.Ply}) [${colorSummary}] (${newQuantity} bklt${newQuantity === 1 ? '' : 's'})`;
                 $row.find('.cart-item-name').text(item.ItemName);
                 $row.find('td').eq(1).text(`₱${unitPrice.toFixed(2)}`);
             } else if (item.ServiceType === 'Wholesale Printing Service' && item.ServiceDetails && item.ServiceDetails.WholesaleType === 'Newsprint') {

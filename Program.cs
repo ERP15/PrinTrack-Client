@@ -91,6 +91,45 @@ using (var scope = app.Services.CreateScope())
 {
     var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDBContext>();
     await dbContext.Database.MigrateAsync();
+
+    // Ensure Wholesale ServicePrices include Bond Paper (1x) and upgraded Carbonless (2x) defaults
+    var existingWholesalePrices = await dbContext.ServicePrices
+        .Where(sp => sp.ServiceType == "Wholesale Printing Service")
+        .ToListAsync();
+
+    var wholesalePricesChanged = false;
+    foreach (var kvp in PaperVariantCatalog.DefaultWholesaleServicePrices)
+    {
+        var existing = existingWholesalePrices.FirstOrDefault(e =>
+            string.Equals(e.OptionKey, kvp.Key, StringComparison.Ordinal));
+        if (existing == null)
+        {
+            dbContext.ServicePrices.Add(new PrintTrack.Models.ServicePrice
+            {
+                ServiceType = "Wholesale Printing Service",
+                OptionKey = kvp.Key,
+                UnitPrice = kvp.Value,
+                IsActive = true
+            });
+            wholesalePricesChanged = true;
+        }
+        else if (kvp.Key.StartsWith("Carbonless ", StringComparison.Ordinal))
+        {
+            // Upgrade legacy 1x Carbonless prices (which were actually Bond Paper prices) to 2x
+            var bondKey = "Bond Paper " + kvp.Key.Substring("Carbonless ".Length);
+            if (PaperVariantCatalog.DefaultWholesaleServicePrices.TryGetValue(bondKey, out var legacyBondPrice) &&
+                existing.UnitPrice == legacyBondPrice)
+            {
+                existing.UnitPrice = kvp.Value;
+                wholesalePricesChanged = true;
+            }
+        }
+    }
+
+    if (wholesalePricesChanged)
+    {
+        await dbContext.SaveChangesAsync();
+    }
 }
 
 var pythonApiDir = Path.Combine(app.Environment.ContentRootPath, "PythonAPI");

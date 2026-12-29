@@ -82,10 +82,10 @@
                     <h2 class="mb-0">Inventory List</h2>
                     <div class="d-flex gap-2">
                         <button type="button"
-                                id="editWholesalePriceCardBtn"
-                                class="btn btn-outline-primary @(activeTab == "wholesale" ? "" : "d-none")">
+                                id="editServicePriceCardBtn"
+                                class="btn btn-outline-primary @(activeTab == "all" ? "d-none" : "")">
                             <i class="fa-solid fa-pen-to-square me-1"></i>
-                            Edit Price Card
+                            <span id="editServicePriceCardBtnText">Edit Price Card</span>
                         </button>
                         <a href="@initialAddHref" id="addItemBtn" class="btn btn-primary">
                             <i class="fa-solid fa-plus me-1"></i>
@@ -199,6 +199,72 @@
     </div>
 </div>
 
+<!-- Edit Printing / Photocopy Price Card Modal -->
+<div class="modal fade" id="editPrintingPhotocopyPriceCardModal" tabindex="-1" aria-labelledby="editPrintingPhotocopyPriceCardTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="editPrintingPhotocopyPriceCardTitle">Edit Price Card</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted" id="editPrintingPhotocopyPriceCardSubtitle">Update the per-page price for each coverage option (used in Staff Sales).</p>
+                <div class="table-responsive">
+                    <table class="table table-bordered table-sm align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Service</th>
+                                <th>Coverage</th>
+                                <th style="width: 200px;">Price per Page (₱)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="printingPhotocopyPriceCardRows"></tbody>
+                    </table>
+                </div>
+                <div class="alert alert-danger d-none mt-3" id="printingPhotocopyPriceCardError" role="alert"></div>
+                <div class="alert alert-success d-none mt-3" id="printingPhotocopyPriceCardSuccess" role="alert"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="savePrintingPhotocopyPriceCardBtn">Save Prices</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Edit Lamination Price Card Modal -->
+<div class="modal fade" id="editLaminationPriceCardModal" tabindex="-1" aria-labelledby="editLaminationPriceCardTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="editLaminationPriceCardTitle">Edit Lamination Price Card</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted">Update the price per item for each Lamination option (used in Staff Sales).</p>
+                <div class="table-responsive">
+                    <table class="table table-bordered table-sm align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Item</th>
+                                <th>Size</th>
+                                <th style="width: 200px;">Price per Item (₱)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="laminationPriceCardRows"></tbody>
+                    </table>
+                </div>
+                <div class="alert alert-danger d-none mt-3" id="laminationPriceCardError" role="alert"></div>
+                <div class="alert alert-success d-none mt-3" id="laminationPriceCardSuccess" role="alert"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="saveLaminationPriceCardBtn">Save Prices</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Edit Wholesale Price Card Modal -->
 <div class="modal fade" id="editWholesalePriceCardModal" tabindex="-1" aria-labelledby="editWholesalePriceCardTitle" aria-hidden="true">
     <div class="modal-dialog modal-xl">
@@ -208,9 +274,25 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
-                <p class="text-muted">View and update bulk buying prices per booklet for Wholesale Printing Service (used in Staff Sales calculation).</p>
-                <div class="table-responsive" style="max-height: 60vh; overflow-y: auto;">
-                    <table class="table table-bordered table-sm align-middle mb-3">
+                <p class="text-muted">View and update Wholesale Printing Service prices per booklet (Bond Paper 1×, Carbonless Paper 2×) and per ream (Newsprint). Used in Staff Sales calculation.</p>
+                <div class="table-responsive" style="max-height: 62vh; overflow-y: auto;">
+                    <h6 class="fw-bold mb-2">Bond Paper (Price per Booklet — 1× Quotation)</h6>
+                    <table class="table table-bordered table-sm align-middle mb-4">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Size</th>
+                                <th>Quantity Tier</th>
+                                <th>50×2 (2-ply)</th>
+                                <th>50×3 (3-ply)</th>
+                                <th>50×4 (4-ply)</th>
+                                <th>50×5 (5-ply)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="wholesaleBondPaperPriceCardRows"></tbody>
+                    </table>
+
+                    <h6 class="fw-bold mb-2">Carbonless Paper (Price per Booklet — 2× of Bond Paper)</h6>
+                    <table class="table table-bordered table-sm align-middle mb-4">
                         <thead class="table-light">
                             <tr>
                                 <th>Size</th>
@@ -223,6 +305,8 @@
                         </thead>
                         <tbody id="wholesalePriceCardRows"></tbody>
                     </table>
+
+                    <h6 class="fw-bold mb-2">Newsprint (Internal Company Forms — Per Ream)</h6>
                     <table class="table table-bordered table-sm align-middle mb-0">
                         <thead class="table-light">
                             <tr>
@@ -382,7 +466,8 @@
         var tabButtons = Array.from(document.querySelectorAll('.inventory-tab-btn'));
         var itemRows = Array.from(document.querySelectorAll('.inventory-item-row'));
         var addItemBtn = document.getElementById('addItemBtn');
-        var editWholesalePriceCardBtn = document.getElementById('editWholesalePriceCardBtn');
+        var editServicePriceCardBtn = document.getElementById('editServicePriceCardBtn');
+        var editServicePriceCardBtnText = document.getElementById('editServicePriceCardBtnText');
         var priceColHeader = document.getElementById('inventoryPriceColHeader');
         var emptyTabRow = document.getElementById('emptyInventoryTabRow');
         var emptyTabMessage = document.getElementById('emptyInventoryTabMessage');
@@ -471,8 +556,21 @@
                     : '/Inventory/Create?category=' + encodeURIComponent(currentTabKey);
             }
 
-            if (editWholesalePriceCardBtn) {
-                editWholesalePriceCardBtn.classList.toggle('d-none', currentTabKey !== 'wholesale');
+            if (editServicePriceCardBtn) {
+                var showPriceCardBtn = currentTabKey === 'printing' ||
+                    currentTabKey === 'photocopy' ||
+                    currentTabKey === 'lamination' ||
+                    currentTabKey === 'wholesale';
+                editServicePriceCardBtn.classList.toggle('d-none', !showPriceCardBtn);
+                if (editServicePriceCardBtnText) {
+                    var labelMap = {
+                        printing: 'Edit Printing Price Card',
+                        photocopy: 'Edit Photocopy Price Card',
+                        lamination: 'Edit Lamination Price Card',
+                        wholesale: 'Edit Wholesale Price Card'
+                    };
+                    editServicePriceCardBtnText.textContent = labelMap[currentTabKey] || 'Edit Price Card';
+                }
             }
 
             if (priceColHeader) {
@@ -513,8 +611,23 @@
             activateInventoryTab(initialActiveBtn.dataset.tab, initialActiveBtn.dataset.tabLabel);
         }
 
-        // Wholesale Price Card modal (Admin)
+        // Service Price Card modals (Admin only: Printing, Photocopy, Lamination, Wholesale)
+        var printingPhotocopyModalEl = document.getElementById('editPrintingPhotocopyPriceCardModal');
+        var printingPhotocopyTitleEl = document.getElementById('editPrintingPhotocopyPriceCardTitle');
+        var printingPhotocopyRowsEl = document.getElementById('printingPhotocopyPriceCardRows');
+        var printingPhotocopyErrorEl = document.getElementById('printingPhotocopyPriceCardError');
+        var printingPhotocopySuccessEl = document.getElementById('printingPhotocopyPriceCardSuccess');
+        var savePrintingPhotocopyBtn = document.getElementById('savePrintingPhotocopyPriceCardBtn');
+        var activeSimplePriceCardService = 'Printing';
+
+        var laminationModalEl = document.getElementById('editLaminationPriceCardModal');
+        var laminationRowsEl = document.getElementById('laminationPriceCardRows');
+        var laminationErrorEl = document.getElementById('laminationPriceCardError');
+        var laminationSuccessEl = document.getElementById('laminationPriceCardSuccess');
+        var saveLaminationBtn = document.getElementById('saveLaminationPriceCardBtn');
+
         var priceCardModalEl = document.getElementById('editWholesalePriceCardModal');
+        var bondPaperPriceCardRowsEl = document.getElementById('wholesaleBondPaperPriceCardRows');
         var priceCardRowsEl = document.getElementById('wholesalePriceCardRows');
         var newsprintPriceCardRowsEl = document.getElementById('wholesaleNewsprintPriceCardRows');
         var priceCardErrorEl = document.getElementById('wholesalePriceCardError');
@@ -523,18 +636,35 @@
         var priceCardSizes = ['1/4 Long', '1/3 Long', '1/2 Short', '1/2 Long', '1 Whole Short'];
         var priceCardPlies = ['50X2', '50X3', '50X4', '50X5'];
 
-        function showPriceCardError(message) {
-            if (priceCardSuccessEl) priceCardSuccessEl.classList.add('d-none');
-            if (priceCardErrorEl) {
-                priceCardErrorEl.textContent = message;
-                priceCardErrorEl.classList.remove('d-none');
+        function getAntiForgeryToken() {
+            var tokenEl = document.querySelector('input[name="__RequestVerificationToken"]');
+            return tokenEl ? tokenEl.value : '';
+        }
+
+        function showModalAlert(errorEl, successEl, message, isError) {
+            if (isError) {
+                if (successEl) successEl.classList.add('d-none');
+                if (errorEl) {
+                    errorEl.textContent = message;
+                    errorEl.classList.remove('d-none');
+                }
+            } else {
+                if (errorEl) errorEl.classList.add('d-none');
+                if (successEl) {
+                    successEl.textContent = message;
+                    successEl.classList.remove('d-none');
+                }
             }
         }
 
-        function createPriceInput(optionKey, priceValue) {
+        function showPriceCardError(message) {
+            showModalAlert(priceCardErrorEl, priceCardSuccessEl, message, true);
+        }
+
+        function createPriceInput(optionKey, priceValue, extraClass) {
             var input = document.createElement('input');
             input.type = 'number';
-            input.className = 'form-control form-control-sm wholesale-price-card-input';
+            input.className = 'form-control form-control-sm ' + (extraClass || 'wholesale-price-card-input');
             input.min = '0.01';
             input.max = '999999.99';
             input.step = '0.01';
@@ -544,138 +674,338 @@
             return input;
         }
 
-        if (editWholesalePriceCardBtn && priceCardModalEl) {
-            var priceCardModal = bootstrap.Modal.getOrCreateInstance(priceCardModalEl);
+        function renderBookletPriceTable(tbodyEl, prefix, priceByKey) {
+            if (!tbodyEl) return;
+            tbodyEl.innerHTML = '';
+            priceCardSizes.forEach(function (size) {
+                [
+                    { label: '10 / 20 / 50 Bklts', suffix: '' },
+                    { label: '100 Bklts', suffix: ' (100+)' }
+                ].forEach(function (tier) {
+                    var tr = document.createElement('tr');
+                    var tdSize = document.createElement('td');
+                    tdSize.className = 'fw-semibold';
+                    tdSize.textContent = size;
+                    var tdTier = document.createElement('td');
+                    tdTier.textContent = tier.label;
+                    tr.appendChild(tdSize);
+                    tr.appendChild(tdTier);
 
-            editWholesalePriceCardBtn.addEventListener('click', function () {
-                if (priceCardErrorEl) priceCardErrorEl.classList.add('d-none');
-                if (priceCardSuccessEl) priceCardSuccessEl.classList.add('d-none');
-                if (priceCardRowsEl) {
-                    priceCardRowsEl.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-3">Loading price card...</td></tr>';
-                }
-                if (newsprintPriceCardRowsEl) {
-                    newsprintPriceCardRowsEl.innerHTML = '';
-                }
-                priceCardModal.show();
-
-                fetch('/Inventory/GetWholesalePriceCard', { method: 'GET', headers: { 'Accept': 'application/json' } })
-                    .then(function (resp) {
-                        if (!resp.ok) throw new Error('Unable to load wholesale price card.');
-                        return resp.json();
-                    })
-                    .then(function (data) {
-                        if (!Array.isArray(data) || data.length === 0) {
-                            showPriceCardError('No wholesale price card options found.');
-                            return;
-                        }
-                        var priceByKey = {};
-                        data.forEach(function (entry) {
-                            priceByKey[entry.optionKey] = Number(entry.unitPrice);
-                        });
-
-                        priceCardRowsEl.innerHTML = '';
-                        priceCardSizes.forEach(function (size) {
-                            [
-                                { label: '10 / 20 / 50 Bklts', suffix: '' },
-                                { label: '100 Bklts', suffix: ' (100+)' }
-                            ].forEach(function (tier) {
-                                var tr = document.createElement('tr');
-                                var tdSize = document.createElement('td');
-                                tdSize.className = 'fw-semibold';
-                                tdSize.textContent = size;
-                                var tdTier = document.createElement('td');
-                                tdTier.textContent = tier.label;
-                                tr.appendChild(tdSize);
-                                tr.appendChild(tdTier);
-
-                                priceCardPlies.forEach(function (ply) {
-                                    var optionKey = 'Carbonless ' + size + ' ' + ply + tier.suffix;
-                                    var td = document.createElement('td');
-                                    td.appendChild(createPriceInput(optionKey, priceByKey[optionKey]));
-                                    tr.appendChild(td);
-                                });
-                                priceCardRowsEl.appendChild(tr);
-                            });
-                        });
-
-                        if (newsprintPriceCardRowsEl) {
-                            newsprintPriceCardRowsEl.innerHTML = '';
-                            data.filter(function (entry) {
-                                return String(entry.optionKey || '').indexOf('Newsprint') === 0;
-                            }).forEach(function (entry) {
-                                var tr = document.createElement('tr');
-                                var tdOption = document.createElement('td');
-                                tdOption.textContent = entry.optionKey;
-                                var tdPrice = document.createElement('td');
-                                tdPrice.appendChild(createPriceInput(entry.optionKey, entry.unitPrice));
-                                tr.appendChild(tdOption);
-                                tr.appendChild(tdPrice);
-                                newsprintPriceCardRowsEl.appendChild(tr);
-                            });
-                        }
-                    })
-                    .catch(function (err) {
-                        showPriceCardError(err.message || 'Unable to load wholesale price card.');
+                    priceCardPlies.forEach(function (ply) {
+                        var optionKey = prefix + ' ' + size + ' ' + ply + tier.suffix;
+                        var td = document.createElement('td');
+                        td.appendChild(createPriceInput(optionKey, priceByKey[optionKey], 'wholesale-price-card-input'));
+                        tr.appendChild(td);
                     });
+                    tbodyEl.appendChild(tr);
+                });
             });
+        }
 
-            if (savePriceCardBtn) {
-                savePriceCardBtn.addEventListener('click', function () {
-                    var inputs = Array.from(priceCardModalEl.querySelectorAll('.wholesale-price-card-input'));
-                    var updates = inputs.map(function (input) {
-                        return {
-                            ServiceType: 'Wholesale Printing Service',
-                            OptionKey: input.dataset.optionKey,
-                            UnitPrice: Number(input.value)
-                        };
-                    });
+        function openPrintingOrPhotocopyPriceCard(serviceName) {
+            if (!printingPhotocopyModalEl) return;
+            activeSimplePriceCardService = serviceName;
+            if (printingPhotocopyTitleEl) {
+                printingPhotocopyTitleEl.textContent = 'Edit ' + serviceName + ' Price Card';
+            }
+            if (printingPhotocopyErrorEl) printingPhotocopyErrorEl.classList.add('d-none');
+            if (printingPhotocopySuccessEl) printingPhotocopySuccessEl.classList.add('d-none');
+            if (printingPhotocopyRowsEl) {
+                printingPhotocopyRowsEl.innerHTML = '<tr><td colspan="3" class="text-center text-muted py-3">Loading price card...</td></tr>';
+            }
+            bootstrap.Modal.getOrCreateInstance(printingPhotocopyModalEl).show();
 
-                    if (updates.length === 0 || updates.some(function (u) {
-                        return !Number.isFinite(u.UnitPrice) || u.UnitPrice < 0.01 || u.UnitPrice > 999999.99;
-                    })) {
-                        showPriceCardError('Enter a valid price of at least ₱0.01 for each option.');
+            fetch('/Inventory/GetServicePriceCard?serviceType=' + encodeURIComponent(serviceName), {
+                method: 'GET',
+                headers: { 'Accept': 'application/json' }
+            })
+                .then(function (resp) {
+                    if (!resp.ok) throw new Error('Unable to load ' + serviceName + ' price card.');
+                    return resp.json();
+                })
+                .then(function (data) {
+                    if (!Array.isArray(data) || data.length === 0) {
+                        showModalAlert(printingPhotocopyErrorEl, printingPhotocopySuccessEl, 'No price options found for ' + serviceName + '.', true);
                         return;
                     }
-
-                    var tokenEl = document.querySelector('input[name="__RequestVerificationToken"]');
-                    var token = tokenEl ? tokenEl.value : '';
-                    savePriceCardBtn.disabled = true;
-
-                    fetch('/Inventory/UpdateWholesalePriceCard', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json; charset=utf-8',
-                            'RequestVerificationToken': token
-                        },
-                        body: JSON.stringify(updates)
-                    })
-                        .then(function (resp) {
-                            return resp.json().then(function (body) {
-                                return { ok: resp.ok, body: body };
-                            });
-                        })
-                        .then(function (res) {
-                            if (!res.ok || !res.body || !res.body.success) {
-                                showPriceCardError((res.body && res.body.message) || 'Unable to update price card.');
-                                return;
-                            }
-                            if (priceCardErrorEl) priceCardErrorEl.classList.add('d-none');
-                            if (priceCardSuccessEl) {
-                                priceCardSuccessEl.textContent = res.body.message || 'Wholesale price card updated successfully.';
-                                priceCardSuccessEl.classList.remove('d-none');
-                            }
-                            setTimeout(function () {
-                                priceCardModal.hide();
-                            }, 800);
-                        })
-                        .catch(function () {
-                            showPriceCardError('Unable to update price card.');
-                        })
-                        .finally(function () {
-                            savePriceCardBtn.disabled = false;
-                        });
+                    printingPhotocopyRowsEl.innerHTML = '';
+                    data.forEach(function (entry) {
+                        var tr = document.createElement('tr');
+                        var tdService = document.createElement('td');
+                        tdService.textContent = entry.serviceType;
+                        var tdOption = document.createElement('td');
+                        tdOption.textContent = entry.optionKey;
+                        var tdPrice = document.createElement('td');
+                        var input = createPriceInput(entry.optionKey, entry.unitPrice, 'simple-service-price-input');
+                        input.dataset.serviceType = entry.serviceType;
+                        tdPrice.appendChild(input);
+                        tr.appendChild(tdService);
+                        tr.appendChild(tdOption);
+                        tr.appendChild(tdPrice);
+                        printingPhotocopyRowsEl.appendChild(tr);
+                    });
+                })
+                .catch(function (err) {
+                    showModalAlert(printingPhotocopyErrorEl, printingPhotocopySuccessEl, err.message || 'Unable to load price card.', true);
                 });
+        }
+
+        function openLaminationPriceCard() {
+            if (!laminationModalEl) return;
+            if (laminationErrorEl) laminationErrorEl.classList.add('d-none');
+            if (laminationSuccessEl) laminationSuccessEl.classList.add('d-none');
+            if (laminationRowsEl) {
+                laminationRowsEl.innerHTML = '<tr><td colspan="3" class="text-center text-muted py-3">Loading lamination price card...</td></tr>';
             }
+            bootstrap.Modal.getOrCreateInstance(laminationModalEl).show();
+
+            fetch('/Inventory/GetLaminationPriceCard', { method: 'GET', headers: { 'Accept': 'application/json' } })
+                .then(function (resp) {
+                    if (!resp.ok) throw new Error('Unable to load lamination price card.');
+                    return resp.json();
+                })
+                .then(function (data) {
+                    if (!Array.isArray(data) || data.length === 0) {
+                        laminationRowsEl.innerHTML = '<tr><td colspan="3" class="text-center text-muted py-3">No lamination items found in Inventory.</td></tr>';
+                        return;
+                    }
+                    laminationRowsEl.innerHTML = '';
+                    data.forEach(function (entry) {
+                        var tr = document.createElement('tr');
+                        var tdName = document.createElement('td');
+                        tdName.textContent = entry.itemName;
+                        var tdSize = document.createElement('td');
+                        tdSize.textContent = entry.size || '-';
+                        var tdPrice = document.createElement('td');
+                        var input = createPriceInput(String(entry.itemId), entry.unitPrice, 'lamination-price-card-input');
+                        input.dataset.itemId = String(entry.itemId);
+                        tdPrice.appendChild(input);
+                        tr.appendChild(tdName);
+                        tr.appendChild(tdSize);
+                        tr.appendChild(tdPrice);
+                        laminationRowsEl.appendChild(tr);
+                    });
+                })
+                .catch(function (err) {
+                    showModalAlert(laminationErrorEl, laminationSuccessEl, err.message || 'Unable to load lamination price card.', true);
+                });
+        }
+
+        function openWholesalePriceCard() {
+            if (!priceCardModalEl) return;
+            if (priceCardErrorEl) priceCardErrorEl.classList.add('d-none');
+            if (priceCardSuccessEl) priceCardSuccessEl.classList.add('d-none');
+            if (bondPaperPriceCardRowsEl) {
+                bondPaperPriceCardRowsEl.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-3">Loading price card...</td></tr>';
+            }
+            if (priceCardRowsEl) {
+                priceCardRowsEl.innerHTML = '';
+            }
+            if (newsprintPriceCardRowsEl) {
+                newsprintPriceCardRowsEl.innerHTML = '';
+            }
+            bootstrap.Modal.getOrCreateInstance(priceCardModalEl).show();
+
+            fetch('/Inventory/GetWholesalePriceCard', { method: 'GET', headers: { 'Accept': 'application/json' } })
+                .then(function (resp) {
+                    if (!resp.ok) throw new Error('Unable to load wholesale price card.');
+                    return resp.json();
+                })
+                .then(function (data) {
+                    if (!Array.isArray(data) || data.length === 0) {
+                        showPriceCardError('No wholesale price card options found.');
+                        return;
+                    }
+                    var priceByKey = {};
+                    data.forEach(function (entry) {
+                        priceByKey[entry.optionKey] = Number(entry.unitPrice);
+                    });
+
+                    renderBookletPriceTable(bondPaperPriceCardRowsEl, 'Bond Paper', priceByKey);
+                    renderBookletPriceTable(priceCardRowsEl, 'Carbonless', priceByKey);
+
+                    if (newsprintPriceCardRowsEl) {
+                        newsprintPriceCardRowsEl.innerHTML = '';
+                        data.filter(function (entry) {
+                            return String(entry.optionKey || '').indexOf('Newsprint') === 0;
+                        }).forEach(function (entry) {
+                            var tr = document.createElement('tr');
+                            var tdOption = document.createElement('td');
+                            tdOption.textContent = entry.optionKey;
+                            var tdPrice = document.createElement('td');
+                            tdPrice.appendChild(createPriceInput(entry.optionKey, entry.unitPrice, 'wholesale-price-card-input'));
+                            tr.appendChild(tdOption);
+                            tr.appendChild(tdPrice);
+                            newsprintPriceCardRowsEl.appendChild(tr);
+                        });
+                    }
+                })
+                .catch(function (err) {
+                    showPriceCardError(err.message || 'Unable to load wholesale price card.');
+                });
+        }
+
+        if (editServicePriceCardBtn) {
+            editServicePriceCardBtn.addEventListener('click', function () {
+                if (currentTabKey === 'printing') {
+                    openPrintingOrPhotocopyPriceCard('Printing');
+                } else if (currentTabKey === 'photocopy') {
+                    openPrintingOrPhotocopyPriceCard('Photocopy');
+                } else if (currentTabKey === 'lamination') {
+                    openLaminationPriceCard();
+                } else if (currentTabKey === 'wholesale') {
+                    openWholesalePriceCard();
+                }
+            });
+        }
+
+        if (savePrintingPhotocopyBtn && printingPhotocopyModalEl) {
+            savePrintingPhotocopyBtn.addEventListener('click', function () {
+                var inputs = Array.from(printingPhotocopyModalEl.querySelectorAll('.simple-service-price-input'));
+                var updates = inputs.map(function (input) {
+                    return {
+                        ServiceType: input.dataset.serviceType || activeSimplePriceCardService,
+                        OptionKey: input.dataset.optionKey,
+                        UnitPrice: Number(input.value)
+                    };
+                });
+
+                if (updates.length === 0 || updates.some(function (u) {
+                    return !Number.isFinite(u.UnitPrice) || u.UnitPrice < 0.01 || u.UnitPrice > 999999.99;
+                })) {
+                    showModalAlert(printingPhotocopyErrorEl, printingPhotocopySuccessEl, 'Enter a valid price of at least ₱0.01 for each option.', true);
+                    return;
+                }
+
+                savePrintingPhotocopyBtn.disabled = true;
+                fetch('/Inventory/UpdateServicePriceCard', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json; charset=utf-8',
+                        'RequestVerificationToken': getAntiForgeryToken()
+                    },
+                    body: JSON.stringify(updates)
+                })
+                    .then(function (resp) {
+                        return resp.json().then(function (body) { return { ok: resp.ok, body: body }; });
+                    })
+                    .then(function (res) {
+                        if (!res.ok || !res.body || !res.body.success) {
+                            showModalAlert(printingPhotocopyErrorEl, printingPhotocopySuccessEl, (res.body && res.body.message) || 'Unable to update price card.', true);
+                            return;
+                        }
+                        showModalAlert(printingPhotocopyErrorEl, printingPhotocopySuccessEl, res.body.message || 'Price card updated successfully.', false);
+                        setTimeout(function () {
+                            bootstrap.Modal.getOrCreateInstance(printingPhotocopyModalEl).hide();
+                        }, 800);
+                    })
+                    .catch(function () {
+                        showModalAlert(printingPhotocopyErrorEl, printingPhotocopySuccessEl, 'Unable to update price card.', true);
+                    })
+                    .finally(function () {
+                        savePrintingPhotocopyBtn.disabled = false;
+                    });
+            });
+        }
+
+        if (saveLaminationBtn && laminationModalEl) {
+            saveLaminationBtn.addEventListener('click', function () {
+                var inputs = Array.from(laminationModalEl.querySelectorAll('.lamination-price-card-input'));
+                var updates = inputs.map(function (input) {
+                    return {
+                        ItemID: parseInt(input.dataset.itemId, 10),
+                        UnitPrice: Number(input.value)
+                    };
+                });
+
+                if (updates.length === 0 || updates.some(function (u) {
+                    return !Number.isInteger(u.ItemID) || u.ItemID <= 0 || !Number.isFinite(u.UnitPrice) || u.UnitPrice < 0.01 || u.UnitPrice > 999999.99;
+                })) {
+                    showModalAlert(laminationErrorEl, laminationSuccessEl, 'Enter a valid price of at least ₱0.01 for each lamination item.', true);
+                    return;
+                }
+
+                saveLaminationBtn.disabled = true;
+                fetch('/Inventory/UpdateLaminationPriceCard', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json; charset=utf-8',
+                        'RequestVerificationToken': getAntiForgeryToken()
+                    },
+                    body: JSON.stringify(updates)
+                })
+                    .then(function (resp) {
+                        return resp.json().then(function (body) { return { ok: resp.ok, body: body }; });
+                    })
+                    .then(function (res) {
+                        if (!res.ok || !res.body || !res.body.success) {
+                            showModalAlert(laminationErrorEl, laminationSuccessEl, (res.body && res.body.message) || 'Unable to update lamination price card.', true);
+                            return;
+                        }
+                        showModalAlert(laminationErrorEl, laminationSuccessEl, res.body.message || 'Lamination price card updated successfully.', false);
+                        setTimeout(function () {
+                            window.location.href = '/Inventory/InventoryItems?tab=lamination';
+                        }, 700);
+                    })
+                    .catch(function () {
+                        showModalAlert(laminationErrorEl, laminationSuccessEl, 'Unable to update lamination price card.', true);
+                    })
+                    .finally(function () {
+                        saveLaminationBtn.disabled = false;
+                    });
+            });
+        }
+
+        if (savePriceCardBtn && priceCardModalEl) {
+            savePriceCardBtn.addEventListener('click', function () {
+                var inputs = Array.from(priceCardModalEl.querySelectorAll('.wholesale-price-card-input'));
+                var updates = inputs.map(function (input) {
+                    return {
+                        ServiceType: 'Wholesale Printing Service',
+                        OptionKey: input.dataset.optionKey,
+                        UnitPrice: Number(input.value)
+                    };
+                });
+
+                if (updates.length === 0 || updates.some(function (u) {
+                    return !Number.isFinite(u.UnitPrice) || u.UnitPrice < 0.01 || u.UnitPrice > 999999.99;
+                })) {
+                    showPriceCardError('Enter a valid price of at least ₱0.01 for each option.');
+                    return;
+                }
+
+                savePriceCardBtn.disabled = true;
+
+                fetch('/Inventory/UpdateWholesalePriceCard', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json; charset=utf-8',
+                        'RequestVerificationToken': getAntiForgeryToken()
+                    },
+                    body: JSON.stringify(updates)
+                })
+                    .then(function (resp) {
+                        return resp.json().then(function (body) {
+                            return { ok: resp.ok, body: body };
+                        });
+                    })
+                    .then(function (res) {
+                        if (!res.ok || !res.body || !res.body.success) {
+                            showPriceCardError((res.body && res.body.message) || 'Unable to update price card.');
+                            return;
+                        }
+                        showModalAlert(priceCardErrorEl, priceCardSuccessEl, res.body.message || 'Wholesale price card updated successfully.', false);
+                        setTimeout(function () {
+                            bootstrap.Modal.getOrCreateInstance(priceCardModalEl).hide();
+                        }, 800);
+                    })
+                    .catch(function () {
+                        showPriceCardError('Unable to update price card.');
+                    })
+                    .finally(function () {
+                        savePriceCardBtn.disabled = false;
+                    });
+            });
         }
     }());
     </script>
