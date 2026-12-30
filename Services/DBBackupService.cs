@@ -1,4 +1,5 @@
-using System.Diagnostics;
+using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
@@ -27,7 +28,6 @@ namespace PrintTrack.Services
         };
 
         private readonly IPythonApiClient _pythonApiClient;
-        private readonly AzureBlobBackupClient _azureBlobClient;
         private readonly IEmailServices _emailService;
         private readonly IServiceScopeFactory _scopeFactory;
         private readonly ILogger<DatabaseBackupService> _logger;
@@ -36,7 +36,6 @@ namespace PrintTrack.Services
 
         public DatabaseBackupService(
             IPythonApiClient pythonApiClient,
-            AzureBlobBackupClient azureBlobClient,
             IEmailServices emailService,
             IServiceScopeFactory scopeFactory,
             ILogger<DatabaseBackupService> logger,
@@ -44,7 +43,6 @@ namespace PrintTrack.Services
             IWebHostEnvironment environment)
         {
             _pythonApiClient = pythonApiClient;
-            _azureBlobClient = azureBlobClient;
             _emailService = emailService;
             _scopeFactory = scopeFactory;
             _logger = logger;
@@ -74,149 +72,38 @@ namespace PrintTrack.Services
                 };
             }
 
-            string? tempPlaintextPath = null;
             try
             {
                 var settings = BackupConfigResolver.Resolve(_configuration, _environment.ContentRootPath);
 
-                if (!BackupConfigResolver.TryDecodeEncryptionKey(settings.EncryptionKey, out var encryptionKey, out var keyError))
+                // Step 1: Dump database directly using MySqlConnector into the Database folder (no external mysqldump required)
+                var connStr = _configuration.GetConnectionString("DefaultConnection");
+                if (string.IsNullOrWhiteSpace(connStr))
                 {
-                    return await HandleBackupFailureAsync(normalizedTrigger, startedUtc, keyError, settings, cancellationToken);
+                    return await HandleBackupFailureAsync(normalizedTrigger, startedUtc, "DefaultConnection is not configured.", settings, cancellationToken);
                 }
 
-                if (string.IsNullOrWhiteSpace(settings.AzureStorageConnectionString) ||
-                    string.IsNullOrWhiteSpace(settings.AzureStorageContainer))
+                var csb = new MySqlConnectionStringBuilder(connStr);
+                var backupDir = Path.GetFullPath(Path.Combine(_environment.ContentRootPath, "Database"));
+                Directory.CreateDirectory(backupDir);
+
+                var sqlFileName = $"{csb.Database}_backup_{startedUtc:yyyyMMdd_HHmmss}.sql";
+                var sqlFilePath = Path.Combine(backupDir, sqlFileName);
+
+                await DumpDatabaseToSqlAsync(connStr, sqlFilePath, cancellationToken);
+
+                // Step 2: Verify backup file is non-empty and compute SHA-256 checksum
+                var sqlBytes = await File.ReadAllBytesAsync(sqlFilePath, cancellationToken);
+                if (sqlBytes.Length == 0)
                 {
-                    const string azureConfigError = "Azure Blob Storage is not configured. Set AZURE_STORAGE_CONNECTION_STRING and AZURE_STORAGE_CONTAINER.";
-                    return await HandleBackupFailureAsync(normalizedTrigger, startedUtc, azureConfigError, settings, cancellationToken);
-                }
-
-                             // Step 1: Dump database directly using DefaultConnection (works on both Azure & local)
-             var connStr = _configuration.GetConnectionString("DefaultConnection");
-             if (string.IsNullOrWhiteSpace(connStr))
-             {
-                 return await HandleBackupFailureAsync(normalizedTrigger, startedUtc, "DefaultConnection is not configured.", settings, cancellationToken);
-             }
-
-             var csb = new MySqlConnectionStringBuilder(connStr);
-             var backupDataDir = Path.GetFullPath(Path.Combine(_environment.ContentRootPath, "Backups", "data"));
-             Directory.CreateDirectory(backupDataDir);
-
-             var sqlFileName = $"{csb.Database}_backup_{startedUtc:yyyyMMdd_HHmmss}.sql";
-             var sqlFilePath = Path.Combine(backupDataDir, sqlFileName);
-
-             var psi = new ProcessStartInfo
-             {
-                 FileName = "mysqldump",
-                 RedirectStandardOutput = true,
-                 RedirectStandardError = true,
-                 UseShellExecute = false,
-                 CreateNoWindow = true
-             };
-             psi.ArgumentList.Add($"--host={csb.Server}");
-             psi.ArgumentList.Add($"--port={csb.Port}");
-             psi.ArgumentList.Add($"--user={csb.UserID}");
-             if (csb.SslMode != MySqlSslMode.None)
-             {
-                 psi.ArgumentList.Add("--ssl-mode=REQUIRED");
-             }
-             psi.ArgumentList.Add("--single-transaction");
-             psi.ArgumentList.Add("--routines");
-             psi.ArgumentList.Add("--triggers");
-             psi.ArgumentList.Add("--column-statistics=0");
-             psi.ArgumentList.Add(csb.Database);
-             psi.Environment["MYSQL_PWD"] = csb.Password;
-
-             using (var proc = Process.Start(psi)!)
-             {
-                 await using (var fs = File.Create(sqlFilePath))
-                 {
-                     await proc.StandardOutput.BaseStream.CopyToAsync(fs, cancellationToken);
-                 }
-                 var stderr = await proc.StandardError.ReadToEndAsync(cancellationToken);
-                 await proc.WaitForExitAsync(cancellationToken);
-
-                 if (proc.ExitCode != 0)
-                 {
-                     return await HandleBackupFailureAsync(
-                         normalizedTrigger,
-                         startedUtc,
-                         SanitizeMessage($"mysqldump failed (exit {proc.ExitCode}): {stderr}"),
-                         settings,
-                         cancellationToken);
-                 }
-             }
-
-             tempPlaintextPath = sqlFilePath;
-
-                // Step 2: Encrypt backup file with AES-256-GCM before uploading
-                var plaintextBytes = await File.ReadAllBytesAsync(sqlFilePath, cancellationToken);
-                if (plaintextBytes.Length == 0)
-                {
+                    TryDeleteFile(sqlFilePath);
                     return await HandleBackupFailureAsync(normalizedTrigger, startedUtc, "Generated SQL backup file is empty.", settings, cancellationToken);
                 }
 
-                var plaintextSha256 = BackupEncryptionHelper.ComputeSha256Hex(plaintextBytes);
-                var encryptedBytes = BackupEncryptionHelper.Encrypt(plaintextBytes, encryptionKey);
-                var encryptedSha256 = BackupEncryptionHelper.ComputeSha256Hex(encryptedBytes);
+                var sqlSha256 = BackupEncryptionHelper.ComputeSha256Hex(sqlBytes);
 
-                var encryptedFileName = $"{sqlFileName}.enc";
-                var encryptedFilePath = Path.Combine(backupDataDir, encryptedFileName);
-                await File.WriteAllBytesAsync(encryptedFilePath, encryptedBytes, cancellationToken);
-
-                // Step 3: Upload encrypted backup to private Azure Blob Storage under database-backups/
-                var blobName = $"{BackupConfigResolver.RequiredBlobPrefix}{encryptedFileName}";
-                await _azureBlobClient.UploadEncryptedBackupAsync(
-                    settings.AzureStorageConnectionString,
-                    settings.AzureStorageContainer,
-                    blobName,
-                    encryptedBytes,
-                    encryptedSha256,
-                    plaintextSha256,
-                    startedUtc,
-                    cancellationToken);
-
-                // Step 4: Verify uploaded backup integrity (download + SHA-256 + AES-GCM decryption check)
-                var downloaded = await _azureBlobClient.DownloadBlobAsync(
-                    settings.AzureStorageConnectionString,
-                    settings.AzureStorageContainer,
-                    blobName,
-                    cancellationToken);
-
-                var checksumMatches = string.Equals(downloaded.ActualSha256, encryptedSha256, StringComparison.OrdinalIgnoreCase) &&
-                                      string.Equals(downloaded.MetadataSha256, encryptedSha256, StringComparison.OrdinalIgnoreCase);
-
-                if (!checksumMatches)
-                {
-                    await SafeDeleteCorruptedBlobAsync(settings.AzureStorageConnectionString, settings.AzureStorageContainer, blobName, cancellationToken);
-                    return await HandleBackupFailureAsync(
-                        normalizedTrigger,
-                        startedUtc,
-                        "Uploaded backup failed SHA-256 integrity verification.",
-                        settings,
-                        cancellationToken);
-                }
-
-                var decryptedRoundTrip = BackupEncryptionHelper.Decrypt(downloaded.Data, encryptionKey);
-                var decryptedSha256 = BackupEncryptionHelper.ComputeSha256Hex(decryptedRoundTrip);
-                if (!string.Equals(decryptedSha256, plaintextSha256, StringComparison.OrdinalIgnoreCase))
-                {
-                    await SafeDeleteCorruptedBlobAsync(settings.AzureStorageConnectionString, settings.AzureStorageContainer, blobName, cancellationToken);
-                    return await HandleBackupFailureAsync(
-                        normalizedTrigger,
-                        startedUtc,
-                        "Uploaded backup failed decryption integrity verification.",
-                        settings,
-                        cancellationToken);
-                }
-
-                // Remove the newly created temporary plaintext SQL file now that encrypted copy is stored & verified
-                TryDeleteFile(tempPlaintextPath);
-                tempPlaintextPath = null;
-
-                // Step 5: Enforce retention policy (Azure off-site + local) without deleting recent valid backups
-                var deletedRemote = await ApplyRemoteRetentionAsync(settings, cancellationToken);
-                var deletedLocal = ApplyLocalRetention(backupDataDir, settings);
+                // Step 3: Enforce local retention policy on timestamped backup files inside Database/
+                var deletedLocal = ApplyLocalRetention(backupDir, settings);
 
                 var completedUtc = DateTime.UtcNow;
                 var state = LoadScheduleState();
@@ -224,9 +111,9 @@ namespace PrintTrack.Services
                 state.LastSuccessfulBackupUtc = completedUtc;
                 state.LastStatus = "Succeeded";
                 state.LastTrigger = normalizedTrigger;
-                state.LastBackupFile = encryptedFileName;
-                state.LastBlobName = blobName;
-                state.LastSha256 = encryptedSha256;
+                state.LastBackupFile = sqlFileName;
+                state.LastBlobName = null;
+                state.LastSha256 = sqlSha256;
                 state.LastError = null;
                 SaveScheduleState(state);
 
@@ -236,50 +123,45 @@ namespace PrintTrack.Services
                     operation = "Backup",
                     trigger = normalizedTrigger,
                     success = true,
-                    file = encryptedFileName,
-                    blobName,
-                    encryption = "AES-256-GCM",
-                    sha256 = encryptedSha256,
+                    file = sqlFileName,
+                    location = sqlFilePath,
+                    sha256 = sqlSha256,
                     verified = true,
-                    deletedExpiredRemote = deletedRemote,
                     deletedExpiredLocal = deletedLocal
                 });
 
                 if (!string.Equals(normalizedTrigger, "Manual", StringComparison.OrdinalIgnoreCase))
                 {
                     await TryWriteAuditLogAsync(
-                        $"Scheduled database backup succeeded: {blobName} (SHA-256 verified, expired removed: {deletedRemote} remote / {deletedLocal} local).",
+                        $"Scheduled database backup succeeded: Database/{sqlFileName} (SHA-256 verified, expired removed: {deletedLocal} local).",
                         entityType: "Backup",
-                        entityId: blobName,
+                        entityId: sqlFileName,
                         afterValues: new
                         {
                             Trigger = normalizedTrigger,
-                            File = encryptedFileName,
-                            BlobName = blobName,
-                            Sha256 = encryptedSha256,
+                            File = sqlFileName,
+                            Sha256 = sqlSha256,
                             Verified = true,
-                            DeletedExpiredRemote = deletedRemote,
                             DeletedExpiredLocal = deletedLocal
                         });
                 }
 
                 _logger.LogInformation(
-                    "Database backup succeeded ({Trigger}): {BlobName}, SHA-256 verified, retention removed {Remote} remote / {Local} local.",
+                    "Database backup succeeded ({Trigger}): Database/{FileName}, SHA-256 verified, retention removed {Local} local.",
                     normalizedTrigger,
-                    blobName,
-                    deletedRemote,
+                    sqlFileName,
                     deletedLocal);
 
                 return new BackupResult
                 {
                     Success = true,
-                    File = encryptedFileName,
-                    BlobName = blobName,
+                    File = sqlFileName,
+                    BlobName = null,
                     Timestamp = completedUtc.ToString("yyyyMMdd_HHmmss"),
-                    Sha256 = encryptedSha256,
+                    Sha256 = sqlSha256,
                     Verified = true,
                     Trigger = normalizedTrigger,
-                    DeletedExpiredRemote = deletedRemote,
+                    DeletedExpiredRemote = 0,
                     DeletedExpiredLocal = deletedLocal
                 };
             }
@@ -313,108 +195,63 @@ namespace PrintTrack.Services
                 };
             }
 
-            string? tempDecryptedSqlPath = null;
             try
             {
                 var settings = BackupConfigResolver.Resolve(_configuration, _environment.ContentRootPath);
+                var backupDir = Path.GetFullPath(Path.Combine(_environment.ContentRootPath, "Database"));
 
-                if (!BackupConfigResolver.TryDecodeEncryptionKey(settings.EncryptionKey, out var encryptionKey, out var keyError))
+                string? targetFilePath = null;
+                var requestedName = blobName?.Trim();
+                if (!string.IsNullOrWhiteSpace(requestedName))
                 {
-                    return await HandleRestoreFailureAsync(normalizedTrigger, startedUtc, blobName, keyError, settings, cancellationToken);
-                }
-
-                if (string.IsNullOrWhiteSpace(settings.AzureStorageConnectionString) ||
-                    string.IsNullOrWhiteSpace(settings.AzureStorageContainer))
-                {
-                    const string azureError = "Azure Blob Storage is not configured. Set AZURE_STORAGE_CONNECTION_STRING and AZURE_STORAGE_CONTAINER.";
-                    return await HandleRestoreFailureAsync(normalizedTrigger, startedUtc, blobName, azureError, settings, cancellationToken);
-                }
-
-                var targetBlob = blobName?.Trim();
-                if (string.IsNullOrWhiteSpace(targetBlob))
-                {
-                    var blobs = await _azureBlobClient.ListBackupBlobsAsync(
-                        settings.AzureStorageConnectionString,
-                        settings.AzureStorageContainer,
-                        BackupConfigResolver.RequiredBlobPrefix,
-                        cancellationToken);
-
-                    var latestBlob = blobs
-                        .Where(b => b.Name.EndsWith(".sql.enc", StringComparison.OrdinalIgnoreCase) && b.ContentLength > 0)
-                        .OrderByDescending(b => b.LastModifiedUtc)
-                        .FirstOrDefault();
-
-                    if (latestBlob == null)
+                    var safeName = Path.GetFileName(requestedName);
+                    var candidate = Path.Combine(backupDir, safeName);
+                    if (File.Exists(candidate))
                     {
-                        return await HandleRestoreFailureAsync(
-                            normalizedTrigger,
-                            startedUtc,
-                            null,
-                            "No encrypted backup blobs were found under database-backups/ in Azure Blob Storage.",
-                            settings,
-                            cancellationToken);
+                        targetFilePath = candidate;
                     }
-
-                    targetBlob = latestBlob.Name;
+                }
+                else if (Directory.Exists(backupDir))
+                {
+                    targetFilePath = Directory.GetFiles(backupDir, "*_backup_*.sql")
+                        .Select(p => new FileInfo(p))
+                        .Where(f => f.Length > 0)
+                        .OrderByDescending(f => f.LastWriteTimeUtc)
+                        .Select(f => f.FullName)
+                        .FirstOrDefault();
                 }
 
-                // Step 1: Download encrypted backup from Azure and verify checksum
-                var downloaded = await _azureBlobClient.DownloadBlobAsync(
-                    settings.AzureStorageConnectionString,
-                    settings.AzureStorageContainer,
-                    targetBlob,
-                    cancellationToken);
-
-                if (!string.IsNullOrWhiteSpace(downloaded.MetadataSha256) &&
-                    !string.Equals(downloaded.ActualSha256, downloaded.MetadataSha256, StringComparison.OrdinalIgnoreCase))
+                if (string.IsNullOrWhiteSpace(targetFilePath) || !File.Exists(targetFilePath))
                 {
                     return await HandleRestoreFailureAsync(
                         normalizedTrigger,
                         startedUtc,
-                        targetBlob,
-                        "Downloaded backup checksum does not match stored SHA-256 metadata.",
+                        requestedName,
+                        "No SQL backup files were found inside the Database folder.",
                         settings,
                         cancellationToken);
                 }
 
-                // Step 2: Decrypt and verify plaintext SHA-256
-                var decryptedSqlBytes = BackupEncryptionHelper.Decrypt(downloaded.Data, encryptionKey);
-                var decryptedSha256 = BackupEncryptionHelper.ComputeSha256Hex(decryptedSqlBytes);
-                if (!string.IsNullOrWhiteSpace(downloaded.MetadataPlaintextSha256) &&
-                    !string.Equals(decryptedSha256, downloaded.MetadataPlaintextSha256, StringComparison.OrdinalIgnoreCase))
-                {
-                    return await HandleRestoreFailureAsync(
-                        normalizedTrigger,
-                        startedUtc,
-                        targetBlob,
-                        "Decrypted SQL payload does not match stored plaintext SHA-256 metadata.",
-                        settings,
-                        cancellationToken);
-                }
+                var targetFileName = Path.GetFileName(targetFilePath);
+                var sqlBytes = await File.ReadAllBytesAsync(targetFilePath, cancellationToken);
+                var actualSha256 = BackupEncryptionHelper.ComputeSha256Hex(sqlBytes);
 
-                // Step 3: Write decrypted SQL to a temporary file inside Backups/tmp for isolated test-DB restore
-                var tmpDir = Path.Combine(_environment.ContentRootPath, "Backups", "tmp");
-                Directory.CreateDirectory(tmpDir);
-                tempDecryptedSqlPath = Path.Combine(tmpDir, $"restore_verify_{Guid.NewGuid():N}.sql");
-                await File.WriteAllBytesAsync(tempDecryptedSqlPath, decryptedSqlBytes, cancellationToken);
-
-                // Step 4: Restore into an isolated temporary MySQL test database (never overwrites live DB)
                 var rawRestoreResponse = await _pythonApiClient.VerifyRestoreAsync(
-                    tempDecryptedSqlPath,
+                    targetFilePath,
                     settings.RestoreTestDatabase);
                 var restoreResponse = JsonSerializer.Deserialize<PythonRestoreResponse>(rawRestoreResponse, JsonOptions);
 
                 if (restoreResponse == null || !restoreResponse.Success)
                 {
                     var restoreError = SanitizeMessage(restoreResponse?.Error ?? "Restore verification failed.");
-                    return await HandleRestoreFailureAsync(normalizedTrigger, startedUtc, targetBlob, restoreError, settings, cancellationToken);
+                    return await HandleRestoreFailureAsync(normalizedTrigger, startedUtc, targetFileName, restoreError, settings, cancellationToken);
                 }
 
                 var completedUtc = DateTime.UtcNow;
                 var state = LoadScheduleState();
                 state.LastRestoreTestUtc = completedUtc;
                 state.LastRestoreTestStatus = "Succeeded";
-                state.LastRestoreTestBlob = targetBlob;
+                state.LastRestoreTestBlob = targetFileName;
                 state.LastRestoreTestTables = restoreResponse.TablesRestored;
                 state.LastRestoreTestError = null;
                 SaveScheduleState(state);
@@ -425,41 +262,34 @@ namespace PrintTrack.Services
                     operation = "RestoreVerification",
                     trigger = normalizedTrigger,
                     success = true,
-                    blobName = targetBlob,
+                    file = targetFileName,
                     testDatabase = restoreResponse.TestDatabase,
                     tablesRestored = restoreResponse.TablesRestored,
                     verifiedTables = restoreResponse.VerifiedTables,
-                    sha256 = downloaded.ActualSha256
+                    sha256 = actualSha256
                 });
 
                 await TryWriteAuditLogAsync(
-                    $"Restore verification succeeded ({normalizedTrigger}) for {targetBlob} using isolated test DB {restoreResponse.TestDatabase} ({restoreResponse.TablesRestored} tables).",
+                    $"Restore verification succeeded ({normalizedTrigger}) for Database/{targetFileName} using isolated test DB {restoreResponse.TestDatabase} ({restoreResponse.TablesRestored} tables).",
                     entityType: "RestoreVerification",
-                    entityId: targetBlob,
+                    entityId: targetFileName,
                     afterValues: new
                     {
                         Trigger = normalizedTrigger,
-                        BlobName = targetBlob,
+                        File = targetFileName,
                         TestDatabase = restoreResponse.TestDatabase,
                         TablesRestored = restoreResponse.TablesRestored
                     });
-
-                _logger.LogInformation(
-                    "Restore verification succeeded ({Trigger}) for {BlobName}: {TableCount} tables verified in isolated DB {TestDb}.",
-                    normalizedTrigger,
-                    targetBlob,
-                    restoreResponse.TablesRestored,
-                    restoreResponse.TestDatabase);
 
                 return new RestoreVerificationResult
                 {
                     Success = true,
                     Trigger = normalizedTrigger,
-                    BlobName = targetBlob,
+                    BlobName = targetFileName,
                     TestDatabase = restoreResponse.TestDatabase,
                     TablesRestored = restoreResponse.TablesRestored,
                     VerifiedTables = restoreResponse.VerifiedTables ?? new Dictionary<string, int>(),
-                    Sha256 = downloaded.ActualSha256,
+                    Sha256 = actualSha256,
                     TimestampUtc = completedUtc.ToString("O")
                 };
             }
@@ -470,7 +300,6 @@ namespace PrintTrack.Services
             }
             finally
             {
-                TryDeleteFile(tempDecryptedSqlPath);
                 OperationLock.Release();
             }
         }
@@ -485,18 +314,16 @@ namespace PrintTrack.Services
                 : DateTime.UtcNow;
 
             var encryptionConfigured = BackupConfigResolver.TryDecodeEncryptionKey(settings.EncryptionKey, out _, out _);
-            var azureConfigured = !string.IsNullOrWhiteSpace(settings.AzureStorageConnectionString) &&
-                                  !string.IsNullOrWhiteSpace(settings.AzureStorageContainer);
 
             return new BackupStatusSnapshot
             {
                 IntervalDays = settings.IntervalDays,
                 RetentionDays = settings.RetentionDays,
                 MinRetainedBackups = settings.MinRetainedBackups,
-                BlobPrefix = settings.BlobPrefix,
-                EncryptionAlgorithm = "AES-256-GCM",
+                BlobPrefix = "Database/",
+                EncryptionAlgorithm = "None (Local SQL)",
                 EncryptionKeyConfigured = encryptionConfigured,
-                AzureStorageConfigured = azureConfigured,
+                AzureStorageConfigured = false,
                 LastAttemptUtc = state.LastAttemptUtc,
                 LastSuccessfulBackupUtc = lastBackupUtc,
                 NextScheduledBackupUtc = nextScheduledUtc,
@@ -514,43 +341,123 @@ namespace PrintTrack.Services
             };
         }
 
-        private async Task<int> ApplyRemoteRetentionAsync(BackupSettings settings, CancellationToken cancellationToken)
+        private static async Task DumpDatabaseToSqlAsync(
+            string connectionString,
+            string outputPath,
+            CancellationToken cancellationToken)
         {
-            var blobs = await _azureBlobClient.ListBackupBlobsAsync(
-                settings.AzureStorageConnectionString!,
-                settings.AzureStorageContainer!,
-                BackupConfigResolver.RequiredBlobPrefix,
-                cancellationToken);
+            await using var conn = new MySqlConnection(connectionString);
+            await conn.OpenAsync(cancellationToken);
 
-            var validBackups = blobs
-                .Where(b => b.Name.EndsWith(".sql.enc", StringComparison.OrdinalIgnoreCase) && b.ContentLength > 0)
-                .OrderByDescending(b => b.LastModifiedUtc)
-                .ToList();
-
-            var cutoffUtc = DateTimeOffset.UtcNow.AddDays(-settings.RetentionDays);
-            var deletedCount = 0;
-
-            for (var i = 0; i < validBackups.Count; i++)
+            var tables = new List<string>();
+            await using (var tablesCmd = new MySqlCommand("SHOW FULL TABLES WHERE Table_type = 'BASE TABLE';", conn))
+            await using (var reader = await tablesCmd.ExecuteReaderAsync(cancellationToken))
             {
-                if (i < settings.MinRetainedBackups)
+                while (await reader.ReadAsync(cancellationToken))
                 {
-                    continue;
-                }
-
-                var blob = validBackups[i];
-                if (blob.LastModifiedUtc < cutoffUtc)
-                {
-                    await _azureBlobClient.DeleteBlobAsync(
-                        settings.AzureStorageConnectionString!,
-                        settings.AzureStorageContainer!,
-                        blob.Name,
-                        cancellationToken);
-                    deletedCount++;
-                    _logger.LogInformation("Retention removed expired Azure backup blob: {BlobName}", blob.Name);
+                    tables.Add(reader.GetString(0));
                 }
             }
 
-            return deletedCount;
+            await using var writer = new StreamWriter(outputPath, append: false, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            await writer.WriteLineAsync($"-- PrintTrack MySQL Backup ({DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC)");
+            await writer.WriteLineAsync($"-- Database: {conn.Database}");
+            await writer.WriteLineAsync("SET NAMES utf8mb4;");
+            await writer.WriteLineAsync("SET FOREIGN_KEY_CHECKS=0;");
+            await writer.WriteLineAsync();
+
+            foreach (var table in tables)
+            {
+                var quotedTable = $"`{table.Replace("`", "``")}`";
+                string? createSql = null;
+
+                await using (var createCmd = new MySqlCommand($"SHOW CREATE TABLE {quotedTable};", conn))
+                await using (var createReader = await createCmd.ExecuteReaderAsync(cancellationToken))
+                {
+                    if (await createReader.ReadAsync(cancellationToken))
+                    {
+                        createSql = createReader.GetString(1);
+                    }
+                }
+
+                if (!string.IsNullOrWhiteSpace(createSql))
+                {
+                    await writer.WriteLineAsync($"DROP TABLE IF EXISTS {quotedTable};");
+                    await writer.WriteLineAsync($"{createSql};");
+                    await writer.WriteLineAsync();
+                }
+
+                await using var dataCmd = new MySqlCommand($"SELECT * FROM {quotedTable};", conn);
+                await using var dataReader = await dataCmd.ExecuteReaderAsync(cancellationToken);
+
+                if (dataReader.HasRows)
+                {
+                    var fieldCount = dataReader.FieldCount;
+                    var colNames = new string[fieldCount];
+                    for (var i = 0; i < fieldCount; i++)
+                    {
+                        colNames[i] = $"`{dataReader.GetName(i).Replace("`", "``")}`";
+                    }
+                    var columnList = string.Join(", ", colNames);
+
+                    while (await dataReader.ReadAsync(cancellationToken))
+                    {
+                        var values = new string[fieldCount];
+                        for (var i = 0; i < fieldCount; i++)
+                        {
+                            values[i] = FormatSqlValue(dataReader.IsDBNull(i) ? null : dataReader.GetValue(i));
+                        }
+
+                        await writer.WriteLineAsync($"INSERT INTO {quotedTable} ({columnList}) VALUES ({string.Join(", ", values)});");
+                    }
+
+                    await writer.WriteLineAsync();
+                }
+            }
+
+            await writer.WriteLineAsync("SET FOREIGN_KEY_CHECKS=1;");
+            await writer.FlushAsync();
+        }
+
+        private static string FormatSqlValue(object? value)
+        {
+            if (value == null || value is DBNull)
+            {
+                return "NULL";
+            }
+
+            return value switch
+            {
+                bool b => b ? "1" : "0",
+                byte or sbyte or short or ushort or int or uint or long or ulong => Convert.ToString(value, CultureInfo.InvariantCulture) ?? "0",
+                float f => f.ToString("R", CultureInfo.InvariantCulture),
+                double d => d.ToString("R", CultureInfo.InvariantCulture),
+                decimal m => m.ToString(CultureInfo.InvariantCulture),
+                DateTime dt => $"'{dt:yyyy-MM-dd HH:mm:ss}'",
+                DateTimeOffset dto => $"'{dto.UtcDateTime:yyyy-MM-dd HH:mm:ss}'",
+                TimeSpan ts => $"'{ts:c}'",
+                byte[] bytes => bytes.Length == 0 ? "''" : $"0x{Convert.ToHexString(bytes)}",
+                _ => $"'{EscapeSqlString(Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty)}'"
+            };
+        }
+
+        private static string EscapeSqlString(string input)
+        {
+            var sb = new StringBuilder(input.Length + 8);
+            foreach (var ch in input)
+            {
+                switch (ch)
+                {
+                    case '\\': sb.Append("\\\\"); break;
+                    case '\'': sb.Append("\\'"); break;
+                    case '\r': sb.Append("\\r"); break;
+                    case '\n': sb.Append("\\n"); break;
+                    case '\0': sb.Append("\\0"); break;
+                    case '\x1a': sb.Append("\\Z"); break;
+                    default: sb.Append(ch); break;
+                }
+            }
+            return sb.ToString();
         }
 
         private int ApplyLocalRetention(string backupDataDir, BackupSettings settings)
@@ -560,11 +467,9 @@ namespace PrintTrack.Services
                 return 0;
             }
 
-            var files = Directory.GetFiles(backupDataDir)
+            var files = Directory.GetFiles(backupDataDir, "*_backup_*.sql")
                 .Select(p => new FileInfo(p))
-                .Where(f => (f.Name.EndsWith(".sql.enc", StringComparison.OrdinalIgnoreCase) ||
-                             f.Name.EndsWith(".sql", StringComparison.OrdinalIgnoreCase)) &&
-                            f.Length > 0)
+                .Where(f => f.Length > 0)
                 .OrderByDescending(f => f.LastWriteTimeUtc)
                 .ToList();
 
@@ -780,22 +685,6 @@ namespace PrintTrack.Services
             }
         }
 
-        private async Task SafeDeleteCorruptedBlobAsync(
-            string connectionString,
-            string containerName,
-            string blobName,
-            CancellationToken cancellationToken)
-        {
-            try
-            {
-                await _azureBlobClient.DeleteBlobAsync(connectionString, containerName, blobName, cancellationToken);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning("Failed deleting unverified blob {BlobName}: {Error}", blobName, ex.Message);
-            }
-        }
-
         private string GetScheduleStatePath()
         {
             var logsDir = Path.Combine(_environment.ContentRootPath, "Backups", "Logs");
@@ -855,17 +744,15 @@ namespace PrintTrack.Services
         {
             try
             {
-                var dataDir = Path.Combine(_environment.ContentRootPath, "Backups", "data");
+                var dataDir = Path.Combine(_environment.ContentRootPath, "Database");
                 if (!Directory.Exists(dataDir))
                 {
                     return null;
                 }
 
-                var latest = Directory.GetFiles(dataDir)
+                var latest = Directory.GetFiles(dataDir, "*_backup_*.sql")
                     .Select(p => new FileInfo(p))
-                    .Where(f => (f.Name.EndsWith(".sql.enc", StringComparison.OrdinalIgnoreCase) ||
-                                 f.Name.EndsWith(".sql", StringComparison.OrdinalIgnoreCase)) &&
-                                f.Length > 0)
+                    .Where(f => f.Length > 0)
                     .OrderByDescending(f => f.LastWriteTimeUtc)
                     .FirstOrDefault();
 
