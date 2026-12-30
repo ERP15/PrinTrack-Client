@@ -235,6 +235,7 @@ namespace PrintTrack.Controllers
                 Username = user.username,
                 MaskEmail = MaskEmail(user.user_email),
                 MFAType = "Email",
+                AllowRememberDevice = !user.MustChangePassword
             };
             return View(mfaViewModel);
         }
@@ -313,6 +314,7 @@ namespace PrintTrack.Controllers
 
                 ModelState.AddModelError("VerificationCode", "Invalid or expired verification code.");
                 model.MaskEmail = MaskEmail(user.user_email);
+                model.AllowRememberDevice = !user.MustChangePassword;
                 return View(model);
             }
 
@@ -335,12 +337,13 @@ namespace PrintTrack.Controllers
 
             _memoryCache.Remove($"mfa-pending:{model.UserId}");
 
-            if (model.RememberDevice)
+            var shouldRememberDevice = model.RememberDevice && !user.MustChangePassword;
+            if (shouldRememberDevice)
             {
                 await IssueTrustedDeviceAsync(user);
             }
 
-            await RecordLoginAuditAsync(user, mfaVerified: true, trustedDeviceIssued: model.RememberDevice);
+            await RecordLoginAuditAsync(user, mfaVerified: true, trustedDeviceIssued: shouldRememberDevice);
             await SignInUser(user);
             if (user.MustChangePassword)
             {

@@ -12,13 +12,21 @@ namespace PrintTrack.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.AddColumn<string>(
-                name: "PaperType",
-                table: "Inventory",
-                type: "varchar(100)",
-                maxLength: 100,
-                nullable: true)
-                .Annotation("MySql:CharSet", "utf8mb4");
+            migrationBuilder.Sql(@"
+                SET @col_exists := (
+                    SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+                    WHERE TABLE_SCHEMA = DATABASE()
+                      AND TABLE_NAME = 'Inventory'
+                      AND COLUMN_NAME = 'PaperType'
+                );
+                SET @sql := IF(@col_exists = 0,
+                    'ALTER TABLE `Inventory` ADD `PaperType` varchar(100) CHARACTER SET utf8mb4 NULL;',
+                    'SELECT 1;'
+                );
+                PREPARE stmt FROM @sql;
+                EXECUTE stmt;
+                DEALLOCATE PREPARE stmt;
+            ");
 
             migrationBuilder.CreateTable(
                 name: "TrustedDevices",
@@ -67,10 +75,6 @@ namespace PrintTrack.Migrations
         {
             migrationBuilder.DropTable(
                 name: "TrustedDevices");
-
-            migrationBuilder.DropColumn(
-                name: "PaperType",
-                table: "Inventory");
         }
     }
 }
