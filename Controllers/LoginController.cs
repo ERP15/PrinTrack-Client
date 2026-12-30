@@ -21,6 +21,9 @@ namespace PrintTrack.Controllers
         private readonly IMFAService _mfaService;
         private readonly SessionActivityService _sessionActivity;
 
+        private const string TrustedDeviceCookieName = "PrintTrack.TrustedDevice";
+        private const int TrustedDeviceDays = 14;
+
         private static readonly MemoryCacheEntryOptions _failedAttemptOptions = new MemoryCacheEntryOptions
         {
             AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(15)
@@ -135,6 +138,28 @@ namespace PrintTrack.Controllers
 
             if (auth_user.IsMFARequired)
             {
+                if (await TryValidateTrustedDeviceAsync(auth_user.Id))
+                {
+                    await RecordLoginAuditAsync(auth_user, mfaVerified: true, trustedDeviceUsed: true);
+                    await SignInUser(auth_user);
+
+                    if (auth_user.MustChangePassword)
+                    {
+                        return RedirectToAction(nameof(ChangePassword));
+                    }
+
+                    if (auth_user.user_role == "Admin" || auth_user.user_role == "Owner")
+                    {
+                        return RedirectToAction("Dashboard", "Admin");
+                    }
+                    else if (auth_user.user_role == "Staff")
+                    {
+                        return RedirectToAction("Sales", "Staff");
+                    }
+
+                    return RedirectToAction("Login", "Login");
+                }
+
                 try
                 {
                     await _mfaService.GenerateAndSendMFACodeAsync(auth_user.Id, auth_user.user_email);
@@ -310,7 +335,12 @@ namespace PrintTrack.Controllers
 
             _memoryCache.Remove($"mfa-pending:{model.UserId}");
 
-            await RecordLoginAuditAsync(user, mfaVerified: true);
+            if (model.RememberDevice)
+            {
+                await IssueTrustedDeviceAsync(user);
+            }
+
+            await RecordLoginAuditAsync(user, mfaVerified: true, trustedDeviceIssued: model.RememberDevice);
             await SignInUser(user);
             if (user.MustChangePassword)
             {
@@ -349,12 +379,110 @@ namespace PrintTrack.Controllers
             await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(claimsIdentity), authProperties);
         }
 
-        private async Task RecordLoginAuditAsync(User user, bool mfaVerified)
+        private static string ComputeSha256Hex(string input)
+        {
+            using var sha256 = System.Security.Cryptography.SHA256.Create();
+            var hash = sha256.ComputeHash(System.Text.Encoding.UTF8.GetBytes(input));
+            return Convert.ToHexString(hash);
+        }
+
+        private async Task<bool> TryValidateTrustedDeviceAsync(int userId)
+        {
+            if (!Request.Cookies.TryGetValue(TrustedDeviceCookieName, out var rawToken) ||
+                string.IsNullOrWhiteSpace(rawToken))
+            {
+                return false;
+            }
+
+            var tokenHash = ComputeSha256Hex(rawToken);
+            var nowUtc = DateTime.UtcNow;
+
+            var trustedDevice = await _context.TrustedDevices
+                .FirstOrDefaultAsync(td =>
+                    td.UserId == userId &&
+                    td.TokenHash == tokenHash &&
+                    td.RevokedAtUtc == null &&
+                    td.ExpiresAtUtc > nowUtc);
+
+            if (trustedDevice == null)
+            {
+                return false;
+            }
+
+            trustedDevice.LastUsedAtUtc = nowUtc;
+            await _context.SaveChangesAsync();
+            return true;
+        }
+
+        private async Task IssueTrustedDeviceAsync(User user)
+        {
+            var tokenBytes = new byte[32];
+            System.Security.Cryptography.RandomNumberGenerator.Fill(tokenBytes);
+            var rawToken = Convert.ToBase64String(tokenBytes)
+                .Replace("+", "-")
+                .Replace("/", "_")
+                .TrimEnd('=');
+
+            var nowUtc = DateTime.UtcNow;
+            var expiresUtc = nowUtc.AddDays(TrustedDeviceDays);
+            var userAgent = Request.Headers["User-Agent"].FirstOrDefault();
+            if (!string.IsNullOrEmpty(userAgent) && userAgent.Length > 256)
+            {
+                userAgent = userAgent.Substring(0, 256);
+            }
+
+            _context.TrustedDevices.Add(new TrustedDevice
+            {
+                UserId = user.Id,
+                TokenHash = ComputeSha256Hex(rawToken),
+                CreatedAtUtc = nowUtc,
+                ExpiresAtUtc = expiresUtc,
+                LastUsedAtUtc = nowUtc,
+                UserAgent = userAgent,
+                IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString()
+            });
+
+            await _context.SaveChangesAsync();
+
+            Response.Cookies.Append(TrustedDeviceCookieName, rawToken, new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = true,
+                SameSite = SameSiteMode.Strict,
+                IsEssential = true,
+                Expires = new DateTimeOffset(expiresUtc, TimeSpan.Zero)
+            });
+        }
+
+        private async Task RevokeTrustedDevicesForUserAsync(int userId)
+        {
+            var nowUtc = DateTime.UtcNow;
+            var activeDevices = await _context.TrustedDevices
+                .Where(td => td.UserId == userId && td.RevokedAtUtc == null)
+                .ToListAsync();
+
+            foreach (var device in activeDevices)
+            {
+                device.RevokedAtUtc = nowUtc;
+            }
+
+            Response.Cookies.Delete(TrustedDeviceCookieName);
+        }
+
+        private async Task RecordLoginAuditAsync(User user, bool mfaVerified, bool trustedDeviceUsed = false, bool trustedDeviceIssued = false)
         {
             var remoteIp = HttpContext.Connection.RemoteIpAddress?.ToString();
+            var action = trustedDeviceUsed
+                ? "Successful login (trusted device)."
+                : mfaVerified
+                    ? (trustedDeviceIssued
+                        ? $"Successful login (MFA verified; device trusted for {TrustedDeviceDays} days)."
+                        : "Successful login (MFA verified).")
+                    : "Successful login.";
+
             _context.AuditLogs.Add(AuditLogHelper.CreateEntry(
                 actor: null,
-                action: mfaVerified ? "Successful login (MFA verified)." : "Successful login.",
+                action: action,
                 entityType: "Auth",
                 entityId: user.Id.ToString(),
                 afterValues: new
@@ -362,6 +490,8 @@ namespace PrintTrack.Controllers
                     Outcome = "Success",
                     Role = user.user_role,
                     MfaVerified = mfaVerified,
+                    TrustedDeviceUsed = trustedDeviceUsed,
+                    TrustedDeviceIssued = trustedDeviceIssued,
                     RemoteIp = remoteIp
                 },
                 explicitUserId: user.Id,
@@ -438,6 +568,7 @@ namespace PrintTrack.Controllers
             var previousMustChange = user.MustChangePassword;
             user.password = BCrypt.Net.BCrypt.HashPassword(model.NewPassword);
             user.MustChangePassword = false;
+            await RevokeTrustedDevicesForUserAsync(user.Id);
 
             _context.AuditLogs.Add(AuditLogHelper.CreateEntry(
                 actor: User,
@@ -697,6 +828,7 @@ namespace PrintTrack.Controllers
             user.password = BCrypt.Net.BCrypt.HashPassword(model.password);
             user.passwordResetToken = null;
             user.passwordResetTokenExpiration = null;
+            await RevokeTrustedDevicesForUserAsync(user.Id);
 
             _context.AuditLogs.Add(AuditLogHelper.CreateEntry(
                 actor: null,

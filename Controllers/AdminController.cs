@@ -1963,6 +1963,18 @@ namespace PrintTrack.Controllers
             {
                 user.IsActive = !user.IsActive;
 
+                if (!user.IsActive)
+                {
+                    var nowUtc = DateTime.UtcNow;
+                    var activeDevices = _context.TrustedDevices
+                        .Where(td => td.UserId == user.Id && td.RevokedAtUtc == null)
+                        .ToList();
+                    foreach (var device in activeDevices)
+                    {
+                        device.RevokedAtUtc = nowUtc;
+                    }
+                }
+
                 AddAuditLog(
                     action: $"User \"{user.username}\" (ID {user.Id}) was {(user.IsActive ? "activated" : "deactivated")}.",
                     entityType: "User",

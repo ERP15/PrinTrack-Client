@@ -35,6 +35,19 @@
             <span asp-validation-for="VerificationCode" class="text-danger"></span>
         </div>
 
+        <!-- Remember Device Option (opt-in, unchecked by default) -->
+        <div class="form-group" style="margin-top: 12px; margin-bottom: 14px;">
+            <label for="RememberDevice" style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 500; margin-bottom: 2px;">
+                <input type="checkbox"
+                       id="RememberDevice"
+                       asp-for="RememberDevice"
+                       style="width: auto; margin: 0;" />
+                <span>Remember this device for 14 days</span>
+            </label>
+            <small style="display: block; color: #6b7280; font-size: 12px;">
+                Only check this on a personal or trusted device.
+            </small>
+        </div>
 
         <!-- Verify Button -->
         <div class="mfa-button-container">
@@ -57,15 +70,6 @@
         // Auto-format input to digits only
         document.getElementById('VerificationCode').addEventListener('input', function(e) {
             this.value = this.value.replace(/[^0-9]/g, '').slice(0, 6);
-        });
-
-        // Auto-submit when 6 digits are entered
-        document.getElementById('VerificationCode').addEventListener('input', function(e) {
-            if (this.value.length === 6) {
-                setTimeout(() => {
-                    document.getElementById('mfaForm').submit();
-                }, 500);
-            }
         });
     </script>
 }

@@ -183,6 +183,19 @@ namespace PrintTrack.Data
 
             modelBuilder.Entity<Models.SaleCancellationRequest>()
                 .HasIndex(r => r.RequestedAt);
+
+            modelBuilder.Entity<Models.TrustedDevice>()
+                .HasOne(td => td.User)
+                .WithMany()
+                .HasForeignKey(td => td.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<Models.TrustedDevice>()
+                .HasIndex(td => td.TokenHash)
+                .IsUnique();
+
+            modelBuilder.Entity<Models.TrustedDevice>()
+                .HasIndex(td => td.UserId);
         }
 
         public DbSet<Models.User> Users  { get; set; }
@@ -202,6 +215,7 @@ namespace PrintTrack.Data
         public DbSet<Models.CreditPayment> CreditPayments { get; set; }
         public DbSet<Models.CreditAdjustment> CreditAdjustments { get; set; }
         public DbSet<Models.SaleCancellationRequest> SaleCancellationRequests { get; set; }
+        public DbSet<Models.TrustedDevice> TrustedDevices { get; set; }
 
         public override int SaveChanges()
         {
