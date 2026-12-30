@@ -305,7 +305,7 @@ app.Use(async (context, next) =>
             var dbContext = context.RequestServices.GetRequiredService<PrintTrack.Data.ApplicationDBContext>();
             var isActiveInDb = await dbContext.Users
                 .AsNoTracking()
-                .AnyAsync(u => u.Id == currentUserId && u.IsActive);
+                .AnyAsync(u => u.Id == currentUserId && u.IsActive && !u.IsDeleted);
 
             if (!isActiveInDb)
             {

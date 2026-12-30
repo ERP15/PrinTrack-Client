@@ -34,6 +34,14 @@ namespace PrintTrack.Models
         /// </summary>
         public bool IsActive { get; set; } = true;
 
+        /// <summary>
+        /// Soft-delete flag. Deleted users are hidden from User Management and cannot log in,
+        /// while all historical sales, credit, and audit records they processed remain intact.
+        /// </summary>
+        public bool IsDeleted { get; set; } = false;
+
+        public DateTime? DeletedAt { get; set; }
+
         public MFASettings? MFASettings { get; set; }
 
     }

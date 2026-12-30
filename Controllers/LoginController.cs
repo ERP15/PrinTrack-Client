@@ -98,7 +98,7 @@ namespace PrintTrack.Controllers
             }
 
             var auth_user = await _context.Users
-                .FirstOrDefaultAsync(users => (users.user_email == username || users.username == username));
+                .FirstOrDefaultAsync(users => !users.IsDeleted && (users.user_email == username || users.username == username));
 
             if (auth_user == null || !BCrypt.Net.BCrypt.Verify(password, auth_user.password))
             {
@@ -218,7 +218,7 @@ namespace PrintTrack.Controllers
                 return RedirectToAction("Login", "Login");
             }
 
-            var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == userId);
+            var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == userId && !u.IsDeleted);
             if (user == null)
             {
                 return RedirectToAction("Login", "Login");
@@ -250,7 +250,7 @@ namespace PrintTrack.Controllers
                 return RedirectToAction("Login", "Login");
             }
 
-            var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == userId);
+            var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == userId && !u.IsDeleted);
             if (user == null)
             {
                 return RedirectToAction("Login", "Login");
@@ -291,7 +291,7 @@ namespace PrintTrack.Controllers
                 return View(model);
             }
 
-            var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == model.UserId);
+            var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == model.UserId && !u.IsDeleted);
             if (user == null)
             {
                 ModelState.AddModelError("", "User not found.");
@@ -695,7 +695,7 @@ namespace PrintTrack.Controllers
                 return View();
             }
 
-            var user = await _context.Users.FirstOrDefaultAsync(u => u.user_email == user_email);
+            var user = await _context.Users.FirstOrDefaultAsync(u => u.user_email == user_email && !u.IsDeleted);
             if (user == null)
             {
                 ViewBag.Message = "If that email exists in our system, an email with reset instructions has been sent.";
@@ -774,7 +774,7 @@ namespace PrintTrack.Controllers
             using var sha256 = System.Security.Cryptography.SHA256.Create();
             var hashedToken = Convert.ToBase64String(sha256.ComputeHash(System.Text.Encoding.UTF8.GetBytes(token)));
 
-            var user = await _context.Users.FirstOrDefaultAsync(u => u.user_email == email && u.passwordResetToken == hashedToken);
+            var user = await _context.Users.FirstOrDefaultAsync(u => u.user_email == email && u.passwordResetToken == hashedToken && !u.IsDeleted);
             if (user == null || user.passwordResetTokenExpiration == null || user.passwordResetTokenExpiration < DateTime.UtcNow)
             {
                 ViewBag.Message = "Invalid or expired password reset token.";
@@ -806,7 +806,7 @@ namespace PrintTrack.Controllers
             }
             using var sha256Verify = System.Security.Cryptography.SHA256.Create();
             var hashedIncoming = Convert.ToBase64String(sha256Verify.ComputeHash(System.Text.Encoding.UTF8.GetBytes(model.token)));
-            var user = await _context.Users.FirstOrDefaultAsync(u => u.user_email == model.user_email && u.passwordResetToken == hashedIncoming);
+            var user = await _context.Users.FirstOrDefaultAsync(u => u.user_email == model.user_email && u.passwordResetToken == hashedIncoming && !u.IsDeleted);
             if (user == null || user.passwordResetTokenExpiration == null || user.passwordResetTokenExpiration < DateTime.UtcNow)
             {
                 var attemptedEmail = model.user_email.Trim();

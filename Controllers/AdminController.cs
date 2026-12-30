@@ -588,7 +588,9 @@ namespace PrintTrack.Controllers
 
         public IActionResult User_Management()
         {
-            var users = _context.Users.ToList();
+            var users = _context.Users
+                .Where(u => !u.IsDeleted)
+                .ToList();
 
             return View("~/Views/Admin/User_Management/UserManagement.cshtml", users);
         }
@@ -1741,7 +1743,7 @@ namespace PrintTrack.Controllers
         {
             var user = _context.Users.Find(id);
 
-            if (user == null)
+            if (user == null || user.IsDeleted)
             {
                 return NotFound();
             }
@@ -1761,7 +1763,7 @@ namespace PrintTrack.Controllers
             }
             var existingUser = _context.Users.Find(updateUser.Id);
 
-            if (existingUser == null)
+            if (existingUser == null || existingUser.IsDeleted)
             {
                 return NotFound();
             }
@@ -1860,6 +1862,7 @@ namespace PrintTrack.Controllers
             var normalizedUsername = user.username?.Trim();
             var normalizedEmail = user.user_email?.Trim();
             if (_context.Users.Any(existing =>
+                    !existing.IsDeleted &&
                     existing.Id != excludedUserId &&
                     (existing.username.ToUpper() == normalizedUsername!.ToUpper() ||
                      existing.user_email.ToUpper() == normalizedEmail!.ToUpper())))
@@ -1874,52 +1877,85 @@ namespace PrintTrack.Controllers
 
         }
 
-        // POST: Admin/DeleteUser
+        // POST: Admin/DeleteUser (Soft Delete — preserves all historical records processed by the user)
         [HttpPost]
         [ValidateAntiForgeryToken]
         public IActionResult DeleteUser(int id)
         {
             var user = _context.Users.Find(id);
 
-            if (user == null)
+            if (user == null || user.IsDeleted)
             {
                 return NotFound();
             }
 
+            // Prevent an admin from deleting their own account
+            var currentUserIdClaim = User.FindFirst("UserId")?.Value;
+            if (int.TryParse(currentUserIdClaim, out var currentUserId) && currentUserId == id)
+            {
+                TempData["ErrorMessage"] = "You cannot delete your own account.";
+                return RedirectToAction(nameof(User_Management));
+            }
+
+            // Prevent deleting the last active Admin account
+            if (user.user_role == "Admin" && user.IsActive)
+            {
+                var activeAdminCount = _context.Users
+                    .Count(u => u.user_role == "Admin" && u.IsActive && !u.IsDeleted);
+
+                if (activeAdminCount <= 1)
+                {
+                    TempData["ErrorMessage"] = "Cannot delete the last active Admin account.";
+                    return RedirectToAction(nameof(User_Management));
+                }
+            }
+
             var deletedUserId = user.Id;
             var deletedUsername = user.username;
+            var nowUtc = DateTime.UtcNow;
             var beforeValues = new
             {
                 user.Id,
                 user.username,
                 user.user_email,
                 user.user_role,
-                user.IsActive
+                user.IsActive,
+                user.IsDeleted
             };
 
             using var transaction = _context.Database.BeginTransaction();
             try
             {
-                _context.Users.Remove(user);
-                _context.SaveChanges();
+                user.IsDeleted = true;
+                user.IsActive = false;
+                user.DeletedAt = nowUtc;
+                user.passwordResetToken = null;
+                user.passwordResetTokenExpiration = null;
+
+                var activeDevices = _context.TrustedDevices
+                    .Where(td => td.UserId == user.Id && td.RevokedAtUtc == null)
+                    .ToList();
+                foreach (var device in activeDevices)
+                {
+                    device.RevokedAtUtc = nowUtc;
+                }
 
                 AddAuditLog(
                     action: $"Deleted user account \"{deletedUsername}\" (ID {deletedUserId}).",
                     entityType: "User",
                     entityId: deletedUserId.ToString(),
                     beforeValues: beforeValues,
-                    afterValues: new { Deleted = true });
+                    afterValues: new { IsDeleted = true, IsActive = false, DeletedAt = nowUtc });
 
                 _context.SaveChanges();
                 transaction.Commit();
 
-                TempData["SuccessMessage"] = "User successfully deleted.";
+                TempData["SuccessMessage"] = $"User \"{deletedUsername}\" has been deleted. All historical records processed by this user remain intact.";
             }
             catch (DbUpdateException)
             {
                 transaction.Rollback();
-                TempData["ErrorMessage"] =
-                    "Unable to delete this user because the account may be associated with existing records.";
+                TempData["ErrorMessage"] = "Unable to delete this user. Please try again.";
             }
 
             return RedirectToAction(nameof(User_Management));
@@ -1931,7 +1967,7 @@ namespace PrintTrack.Controllers
         public IActionResult ToggleUserActive(int id)
         {
             var user = _context.Users.Find(id);
-            if (user == null)
+            if (user == null || user.IsDeleted)
             {
                 return NotFound();
             }
@@ -1948,7 +1984,7 @@ namespace PrintTrack.Controllers
             if (user.user_role == "Admin" && user.IsActive)
             {
                 var activeAdminCount = _context.Users
-                    .Count(u => u.user_role == "Admin" && u.IsActive);
+                    .Count(u => u.user_role == "Admin" && u.IsActive && !u.IsDeleted);
 
                 if (activeAdminCount <= 1)
                 {
