@@ -99,14 +99,21 @@
         </div>
     }
 
-    @if (!isWholesale)
-    {
-        <div class="mb-3">
-            <label asp-for="UnitPrice">@(hideUnitField ? "Unit Price per Piece" : "Unit Price")</label>
-            <input asp-for="UnitPrice" class="form-control" type="number" min="0.01" step="0.01" />
-            <span asp-validation-for="UnitPrice" class="text-danger"></span>
-        </div>
-    }
+    <div class="mb-3">
+        <label asp-for="UnitPrice">@(isWholesale ? "Unit Price per Ream" : (hideUnitField ? "Unit Price per Piece" : "Unit Price"))</label>
+        <input asp-for="UnitPrice"
+               class="form-control"
+               type="number"
+               min="0.01"
+               step="0.01"
+               value="@(isWholesale && Model.UnitPrice <= 0 ? "" : Model.UnitPrice.ToString("0.00"))"
+               placeholder="@(isWholesale ? "Enter price per ream (500 sheets)" : "")" />
+        @if (isWholesale)
+        {
+            <small class="form-text text-muted">Unit price is based on the price per ream (500 sheets).</small>
+        }
+        <span asp-validation-for="UnitPrice" class="text-danger"></span>
+    </div>
 
     <!-- Reorder Level: Optional Field with Mode Indicator -->
     <div class="mb-3">

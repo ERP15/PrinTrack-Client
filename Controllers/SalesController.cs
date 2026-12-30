@@ -261,9 +261,12 @@ namespace PrintTrack.Controllers
                             {
                                 foreach (var req in colorReqs)
                                 {
-                                    var matched = string.Equals(bookletWholesaleType, "Bond Paper", StringComparison.OrdinalIgnoreCase)
-                                        ? FindMatchingWholesaleBondPaperItem(wholesaleInventoryItems, basePaperSize, req.Color)
-                                        : FindMatchingWholesaleCarbonlessItem(wholesaleInventoryItems, basePaperSize, req.Layer, req.Color);
+                                    var matched = FindMatchingWholesaleBookletItem(
+                                        wholesaleInventoryItems,
+                                        bookletWholesaleType,
+                                        basePaperSize,
+                                        req.Layer,
+                                        req.Color);
                                     if (matched != null)
                                     {
                                         wholesaleMatchedItemIds.Add(matched.ItemID);
@@ -389,9 +392,12 @@ namespace PrintTrack.Controllers
                             {
                                 foreach (var req in colorRequirements)
                                 {
-                                    var matchedWholesaleItem = string.Equals(bookletWholesaleType, "Bond Paper", StringComparison.OrdinalIgnoreCase)
-                                        ? FindMatchingWholesaleBondPaperItem(wholesaleInventoryItems, basePaperSize, req.Color)
-                                        : FindMatchingWholesaleCarbonlessItem(wholesaleInventoryItems, basePaperSize, req.Layer, req.Color);
+                                    var matchedWholesaleItem = FindMatchingWholesaleBookletItem(
+                                        wholesaleInventoryItems,
+                                        bookletWholesaleType,
+                                        basePaperSize,
+                                        req.Layer,
+                                        req.Color);
                                     if (matchedWholesaleItem == null || !lockedInventory.TryGetValue(matchedWholesaleItem.ItemID, out var lockedWholesaleItem))
                                     {
                                         continue;
@@ -404,7 +410,7 @@ namespace PrintTrack.Controllers
                                         return Json(new
                                         {
                                             success = false,
-                                            message = $"Not enough stock for {lockedWholesaleItem.ItemName} (available: {lockedWholesaleItem.Quantity}, needed: {cumulativeWholesaleQty})."
+                                            message = $"Not enough stock for {PaperVariantCatalog.FormatDisplayName(lockedWholesaleItem)} (available: {lockedWholesaleItem.Quantity}, needed: {cumulativeWholesaleQty})."
                                         });
                                     }
 
@@ -1230,9 +1236,39 @@ namespace PrintTrack.Controllers
                    ContainsWordIgnoreCase(item.ItemName, basePaperSize);
         }
 
+        private static bool MatchesWholesaleLayer(Inventory item, string layer)
+        {
+            return (!string.IsNullOrWhiteSpace(item.Layer) &&
+                    string.Equals(item.Layer.Trim(), layer, StringComparison.OrdinalIgnoreCase)) ||
+                   ContainsWordIgnoreCase(item.ItemName, layer);
+        }
+
+        private static bool MatchesWholesaleColor(Inventory item, string color)
+        {
+            return (!string.IsNullOrWhiteSpace(item.Color) &&
+                    string.Equals(item.Color.Trim(), color, StringComparison.OrdinalIgnoreCase)) ||
+                   ContainsWordIgnoreCase(item.ItemName, color);
+        }
+
+        private static Inventory? FindMatchingWholesaleBookletItem(
+            List<Inventory> wholesaleItems,
+            string wholesaleType,
+            string basePaperSize,
+            string layer,
+            string color)
+        {
+            if (string.Equals(wholesaleType, "Bond Paper", StringComparison.OrdinalIgnoreCase))
+            {
+                return FindMatchingWholesaleBondPaperItem(wholesaleItems, basePaperSize, layer, color);
+            }
+
+            return FindMatchingWholesaleCarbonlessItem(wholesaleItems, basePaperSize, layer, color);
+        }
+
         private static Inventory? FindMatchingWholesaleBondPaperItem(
             List<Inventory> wholesaleItems,
             string basePaperSize,
+            string layer,
             string color)
         {
             var bondItems = wholesaleItems
@@ -1244,12 +1280,18 @@ namespace PrintTrack.Controllers
                 return null;
             }
 
-            bool MatchesColor(Inventory i) =>
-                (!string.IsNullOrWhiteSpace(i.Color) && string.Equals(i.Color.Trim(), color, StringComparison.OrdinalIgnoreCase)) ||
-                ContainsWordIgnoreCase(i.ItemName, color);
+            var exactSizeLayerAndColor = bondItems
+                .Where(i => MatchesBasePaperSize(i, basePaperSize) && MatchesWholesaleLayer(i, layer) && MatchesWholesaleColor(i, color))
+                .OrderByDescending(i => i.Quantity)
+                .FirstOrDefault();
+
+            if (exactSizeLayerAndColor != null)
+            {
+                return exactSizeLayerAndColor;
+            }
 
             var exactSizeAndColor = bondItems
-                .Where(i => MatchesBasePaperSize(i, basePaperSize) && MatchesColor(i))
+                .Where(i => MatchesBasePaperSize(i, basePaperSize) && MatchesWholesaleColor(i, color))
                 .OrderByDescending(i => i.Quantity)
                 .FirstOrDefault();
 
@@ -1258,8 +1300,18 @@ namespace PrintTrack.Controllers
                 return exactSizeAndColor;
             }
 
+            var layerAndColor = bondItems
+                .Where(i => MatchesWholesaleLayer(i, layer) && MatchesWholesaleColor(i, color))
+                .OrderByDescending(i => i.Quantity)
+                .FirstOrDefault();
+
+            if (layerAndColor != null)
+            {
+                return layerAndColor;
+            }
+
             return bondItems
-                .Where(MatchesColor)
+                .Where(i => MatchesWholesaleColor(i, color))
                 .OrderByDescending(i => i.Quantity)
                 .FirstOrDefault();
         }
@@ -1275,62 +1327,33 @@ namespace PrintTrack.Controllers
                 return null;
             }
 
-            var carbonlessItems = wholesaleItems
+            var layerPool = wholesaleItems
                 .Where(i => !IsWholesaleInventoryPaper(i, PaperVariantCatalog.BondPaper) &&
                             !IsWholesaleInventoryPaper(i, PaperVariantCatalog.Newsprint))
                 .ToList();
 
-            if (carbonlessItems.Count == 0)
+            if (layerPool.Count == 0)
             {
                 return null;
             }
 
-            var exactSizeVariantMatch = carbonlessItems
+            var exactSizeLayerAndColor = layerPool
                 .Where(i =>
                     MatchesBasePaperSize(i, basePaperSize) &&
-                    !string.IsNullOrWhiteSpace(i.Layer) &&
-                    !string.IsNullOrWhiteSpace(i.Color) &&
-                    string.Equals(i.Layer.Trim(), layer, StringComparison.OrdinalIgnoreCase) &&
-                    string.Equals(i.Color.Trim(), color, StringComparison.OrdinalIgnoreCase))
+                    MatchesWholesaleLayer(i, layer) &&
+                    MatchesWholesaleColor(i, color))
                 .OrderByDescending(i => i.Quantity)
                 .FirstOrDefault();
 
-            if (exactSizeVariantMatch != null)
+            if (exactSizeLayerAndColor != null)
             {
-                return exactSizeVariantMatch;
+                return exactSizeLayerAndColor;
             }
 
-            var exactVariantMatch = carbonlessItems
+            return layerPool
                 .Where(i =>
-                    !string.IsNullOrWhiteSpace(i.Layer) &&
-                    !string.IsNullOrWhiteSpace(i.Color) &&
-                    string.Equals(i.Layer.Trim(), layer, StringComparison.OrdinalIgnoreCase) &&
-                    string.Equals(i.Color.Trim(), color, StringComparison.OrdinalIgnoreCase))
-                .OrderByDescending(i => i.Quantity)
-                .FirstOrDefault();
-
-            if (exactVariantMatch != null)
-            {
-                return exactVariantMatch;
-            }
-
-            var layerNameWithColorColumnMatch = carbonlessItems
-                .Where(i =>
-                    ContainsWordIgnoreCase(i.ItemName, layer) &&
-                    !string.IsNullOrWhiteSpace(i.Color) &&
-                    string.Equals(i.Color.Trim(), color, StringComparison.OrdinalIgnoreCase))
-                .OrderByDescending(i => i.Quantity)
-                .FirstOrDefault();
-
-            if (layerNameWithColorColumnMatch != null)
-            {
-                return layerNameWithColorColumnMatch;
-            }
-
-            return carbonlessItems
-                .Where(i =>
-                    ContainsWordIgnoreCase(i.ItemName, layer) &&
-                    ContainsWordIgnoreCase(i.ItemName, color))
+                    MatchesWholesaleLayer(i, layer) &&
+                    MatchesWholesaleColor(i, color))
                 .OrderByDescending(i => i.Quantity)
                 .FirstOrDefault();
         }

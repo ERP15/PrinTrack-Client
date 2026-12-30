@@ -13,7 +13,9 @@
     var laminationCount = itemsList.Count(i => primaryKeys.TryGetValue(i.ItemID, out var k) && k == "lamination");
     var wholesaleCount = itemsList.Count(i => primaryKeys.TryGetValue(i.ItemID, out var k) && k == "wholesale");
     var initialAddHref = activeTab == "all" ? Url.Action("Create", "Inventory") : Url.Action("Create", "Inventory", new { category = activeTab });
-    var initialPriceHeader = activeTab == "wholesale" ? "Unit Price" : "Unit Price per Piece";
+    var initialPriceHeader = activeTab == "wholesale"
+        ? "Unit Price per Ream"
+        : (activeTab is "printing" or "photocopy" or "lamination" ? "Unit Price per Piece" : "Unit Price");
 }
 
 <div class="container-fluid mt-4">
@@ -162,7 +164,7 @@
                                         <td>@(item.CategoryNavigation?.CategoryName ?? item.Category)</td>
                                         <td>@(string.IsNullOrWhiteSpace(variantSummary) ? "-" : variantSummary)</td>
                                         <td>@item.Quantity</td>
-                                        <td>@(primaryCategoryKey == "wholesale" && item.UnitPrice <= 0 ? "Price Card" : item.UnitPrice.ToString("N2"))</td>
+                                        <td>@item.UnitPrice.ToString("N2")</td>
                                         <td>@item.Status</td>
 
                                         <td>
@@ -574,9 +576,13 @@
             }
 
             if (priceColHeader) {
-                priceColHeader.textContent = (currentTabKey === 'printing' || currentTabKey === 'photocopy' || currentTabKey === 'lamination')
-                    ? 'Unit Price per Piece'
-                    : 'Unit Price';
+                if (currentTabKey === 'wholesale') {
+                    priceColHeader.textContent = 'Unit Price per Ream';
+                } else if (currentTabKey === 'printing' || currentTabKey === 'photocopy' || currentTabKey === 'lamination') {
+                    priceColHeader.textContent = 'Unit Price per Piece';
+                } else {
+                    priceColHeader.textContent = 'Unit Price';
+                }
             }
 
             if (searchInput) {

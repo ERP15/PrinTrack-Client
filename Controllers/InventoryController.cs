@@ -299,10 +299,8 @@ namespace PrintTrack.Controllers
                 item.Color = extracted.Color;
                 item.VariantKey = null;
                 item.Unit = "Booklet";
-                item.UnitPrice = 0m;
                 ModelState.Remove(nameof(item.CategoryID));
                 ModelState.Remove(nameof(item.Unit));
-                ModelState.Remove(nameof(item.UnitPrice));
 
                 normalizedVariant = new NormalizedPaperVariant
                 {
@@ -708,7 +706,7 @@ namespace PrintTrack.Controllers
                         normalizedVariant = validated;
                     }
 
-                    // Printing, Photocopy, and Lamination do not use the Unit field; Wholesale does not edit Unit or UnitPrice
+                    // Printing, Photocopy, and Lamination do not use the Unit field; Wholesale does not edit Unit
                     if (editCategoryKey is "printing" or "photocopy" or "lamination")
                     {
                         item.Unit = string.Empty;
@@ -718,7 +716,6 @@ namespace PrintTrack.Controllers
                     {
                         item.Unit = isWholesaleCarbonlessEdit ? "Booklet" : "Pack";
                         ModelState.Remove(nameof(item.Unit));
-                        ModelState.Remove(nameof(item.UnitPrice));
                     }
                     else
                     {
@@ -821,8 +818,8 @@ namespace PrintTrack.Controllers
                 if (!isWholesaleCategory)
                 {
                     existingItem.Unit = item.Unit;
-                    existingItem.UnitPrice = item.UnitPrice;
                 }
+                existingItem.UnitPrice = item.UnitPrice;
                 existingItem.IsReorderLevelManuallySet = item.IsReorderLevelManuallySet;
 
                 if (!existingItem.IsReorderLevelManuallySet)
@@ -903,7 +900,7 @@ namespace PrintTrack.Controllers
 
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
-                return RedirectToAction(nameof(InventoryItems));
+                return RedirectToAction(nameof(InventoryItems), new { tab = PaperVariantCatalog.ResolvePrimaryInventoryCategoryKey(existingItem) });
             }
             catch (DbUpdateConcurrencyException)
             {

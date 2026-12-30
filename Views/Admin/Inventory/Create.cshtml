@@ -463,16 +463,20 @@
                     laminationSizeSelect.value = laminationSizeSelect.dataset.initialValue;
                 }
 
-                // Wholesale Add Item form includes only Item Name and Quantity
+                // Wholesale Add Item form includes Item Name, Quantity, and Unit Price per Ream
                 setContainerVisible(unitGroup, unitSelect, false, false);
-                setContainerVisible(unitPriceGroup, unitPriceInput, !isWholesale, !isWholesale);
+                setContainerVisible(unitPriceGroup, unitPriceInput, true, true);
                 setContainerVisible(reorderLevelGroup, reorderLevelInput, !isWholesale, false);
 
-                // Unit Price vs Unit Price per Piece
-                if (unitPriceLabel && !isWholesale) {
-                    unitPriceLabel.innerHTML = (isPaperService || isLamination)
-                        ? 'Unit Price per Piece <span class="text-danger">*</span>'
-                        : 'Unit Price <span class="text-danger">*</span>';
+                // Unit Price label per category
+                if (unitPriceLabel) {
+                    if (isWholesale) {
+                        unitPriceLabel.innerHTML = 'Unit Price per Ream <span class="text-danger">*</span>';
+                    } else if (isPaperService || isLamination) {
+                        unitPriceLabel.innerHTML = 'Unit Price per Piece <span class="text-danger">*</span>';
+                    } else {
+                        unitPriceLabel.innerHTML = 'Unit Price <span class="text-danger">*</span>';
+                    }
                 }
             }
 
